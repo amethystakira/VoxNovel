@@ -1,6 +1,9 @@
 
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
+import { books } from '@/features/library/books';
 import {
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,44 +13,9 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 
-type Book = {
-  id: string;
-  title: string;
-  author: string;
-  genre: string;
-  progress: number;
-  color: string;
-};
-
-const books: Book[] = [
-  {
-    id: '1',
-    title: 'The Silent Patient',
-    author: 'Alex Michaelides',
-    genre: 'Psychological Thriller',
-    progress: 68,
-    color: '#765B83',
-  },
-  {
-    id: '2',
-    title: 'The Alchemist',
-    author: 'Paulo Coelho',
-    genre: 'Fiction',
-    progress: 35,
-    color: '#98764F',
-  },
-  {
-    id: '3',
-    title: 'Atomic Habits',
-    author: 'James Clear',
-    genre: 'Self Improvement',
-    progress: 0,
-    color: '#527C72',
-  },
-];
-
 export default function LibraryScreen() {
   const [search, setSearch] = useState('');
+  const router = useRouter();
 
   const filteredBooks = books.filter((book) => {
     const query = search.toLowerCase();
@@ -101,7 +69,16 @@ export default function LibraryScreen() {
 
         {filteredBooks.length > 0 ? (
           filteredBooks.map((book) => (
-            <View key={book.id} style={styles.bookCard}>
+            <Pressable
+              key={book.id}
+              style={styles.bookCard}
+              onPress={() =>
+                router.push({
+                  pathname: '/book/[id]',
+                  params: { id: book.id },
+                })
+              }
+            >
               <View
                 style={[
                   styles.bookCover,
@@ -137,7 +114,7 @@ export default function LibraryScreen() {
                   />
                 </View>
               </View>
-            </View>
+            </Pressable>
           ))
         ) : (
           <View style={styles.emptyState}>
