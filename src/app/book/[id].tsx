@@ -48,10 +48,7 @@ export default function BookDetailsScreen() {
 
         <View style={styles.bookHeader}>
           <View
-            style={[
-              styles.bookCover,
-              { backgroundColor: book.color },
-            ]}
+            style={[styles.bookCover, { backgroundColor: book.color }]}
           >
             <Text style={styles.coverInitial}>
               {book.title.charAt(0)}
@@ -60,9 +57,7 @@ export default function BookDetailsScreen() {
           </View>
 
           <Text style={styles.genre}>{book.genre}</Text>
-
           <Text style={styles.title}>{book.title}</Text>
-
           <Text style={styles.author}>by {book.author}</Text>
         </View>
 
@@ -101,9 +96,12 @@ export default function BookDetailsScreen() {
 
         <Pressable
           style={styles.startButton}
-          onPress={() => {
-            // Reader navigation will be implemented next.
-          }}
+          onPress={() =>
+            router.push({
+              pathname: '/reader/[id]',
+              params: { id: book.id },
+            })
+          }
         >
           <Text style={styles.startButtonText}>
             Start Reading →

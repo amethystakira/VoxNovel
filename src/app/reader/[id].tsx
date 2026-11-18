@@ -3,93 +3,97 @@ import { useLocalSearchParams, useRouter } from 'expo-router';
 import {
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { StatusBar } from 'expo-status-bar';
+
 import { books } from '@/features/library/books';
+import { sampleChapter } from '@/features/reader/sample-chapter';
 
 export default function ReaderScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
 
   const book = books.find((item) => item.id === id);
+  const chapter = sampleChapter.bookId === id ? sampleChapter : null;
 
   if (!book) {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar style="light" />
-        <View style={styles.center}>
-          <Text style={styles.errorTitle}>Book not found</Text>
-          <Pressable onPress={() => router.back()}>
-            <Text style={styles.backText}>Go back</Text>
-          </Pressable>
-        </View>
+        <Text style={styles.errorText}>Book not found.</Text>
+        <Pressable onPress={() => router.back()}>
+          <Text style={styles.backText}>Go back</Text>
+        </Pressable>
       </SafeAreaView>
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar style="light" />
+      <StatusBar barStyle="light-content" />
 
       <View style={styles.header}>
-        <Pressable onPress={() => router.back()}>
-          <Text style={styles.backText}>← Back</Text>
+        <Pressable onPress={() => router.back()} style={styles.backButton}>
+          <Text style={styles.backText}>‹ Back</Text>
         </Pressable>
 
         <Text style={styles.headerLabel}>VOXNOVEL READER</Text>
-
-        <View style={styles.headerSpacer} />
       </View>
 
       <View style={styles.bookHeader}>
         <Text style={styles.bookTitle}>{book.title}</Text>
-        <Text style={styles.author}>by {book.author}</Text>
+        <Text style={styles.bookAuthor}>by {book.author}</Text>
       </View>
 
-      <View style={styles.chapterHeader}>
-        <Text style={styles.chapterLabel}>CHAPTER ONE</Text>
-        <View style={styles.chapterDivider} />
-      </View>
+      {chapter ? (
+        <>
+          <Text style={styles.chapterTitle}>{chapter.title.toUpperCase()}</Text>
 
-      <ScrollView
-        showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.readingContent}
-      >
-        <Text style={styles.paragraph}>
-          The evening was unusually quiet. A gentle breeze moved through
-          the trees as the last traces of sunlight disappeared beyond
-          the horizon.
-        </Text>
+          <ScrollView
+            style={styles.content}
+            contentContainerStyle={styles.contentContainer}
+            showsVerticalScrollIndicator={false}
+          >
+            {chapter.segments.map((segment) => (
+              <View
+                key={segment.id}
+                style={[
+                  styles.segment,
+                  segment.type === 'dialogue' && styles.dialogueSegment,
+                ]}
+              >
+                {segment.type === 'dialogue' && segment.speaker && (
+                  <Text style={styles.speaker}>
+                    {segment.speaker}
+                  </Text>
+                )}
 
-        <Text style={styles.paragraph}>
-          Somewhere in the distance, a clock began to strike. The sound
-          echoed through the empty streets, reminding everyone that
-          another day had come to an end.
-        </Text>
-
-        <Text style={styles.paragraph}>
-          He looked towards the window and wondered whether tomorrow
-          would bring the answers he had been searching for.
-        </Text>
-
-        <Text style={styles.paragraph}>
-          "I think we should leave before it gets too late," she said
-          quietly.
-        </Text>
-
-        <Text style={styles.paragraph}>
-          He turned around, surprised by the sudden interruption.
-          For a moment, neither of them spoke.
-        </Text>
-      </ScrollView>
+                <Text
+                  style={[
+                    styles.segmentText,
+                    segment.type === 'dialogue' && styles.dialogueText,
+                  ]}
+                >
+                  {segment.text}
+                </Text>
+              </View>
+            ))}
+          </ScrollView>
+        </>
+      ) : (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>
+            No sample chapter is available for this book yet.
+          </Text>
+        </View>
+      )}
 
       <View style={styles.footer}>
         <Text style={styles.footerText}>
-          Sample reading content
+          Sample chapter · Audio playback coming next
         </Text>
       </View>
     </SafeAreaView>
@@ -103,88 +107,111 @@ const styles = StyleSheet.create({
   },
   header: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingHorizontal: 22,
-    paddingVertical: 15,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: '#292C35',
+    borderBottomColor: '#272A32',
+  },
+  backButton: {
+    paddingVertical: 5,
   },
   backText: {
-    color: '#C4B5FD',
-    fontSize: 14,
+    color: '#B7A4F5',
+    fontSize: 16,
     fontWeight: '600',
   },
   headerLabel: {
     color: '#858995',
-    fontSize: 10,
-    fontWeight: '700',
-    letterSpacing: 1.5,
-  },
-  headerSpacer: {
-    width: 40,
-  },
-  bookHeader: {
-    paddingHorizontal: 25,
-    paddingTop: 30,
-  },
-  bookTitle: {
-    color: '#F4F4F5',
-    fontSize: 24,
-    fontWeight: '800',
-  },
-  author: {
-    color: '#9295A0',
-    fontSize: 13,
-    marginTop: 7,
-  },
-  chapterHeader: {
-    paddingHorizontal: 25,
-    marginTop: 38,
-    marginBottom: 25,
-  },
-  chapterLabel: {
-    color: '#A78BFA',
     fontSize: 11,
     fontWeight: '700',
     letterSpacing: 2,
-    textAlign: 'center',
   },
-  chapterDivider: {
-    height: 1,
-    backgroundColor: '#30333D',
-    marginTop: 16,
-  },
-  readingContent: {
-    paddingHorizontal: 27,
-    paddingBottom: 40,
-  },
-  paragraph: {
-    color: '#D1D2D8',
-    fontSize: 17,
-    lineHeight: 32,
-    marginBottom: 25,
-    letterSpacing: 0.2,
-  },
-  footer: {
-    borderTopWidth: 1,
-    borderTopColor: '#292C35',
-    padding: 14,
+  bookHeader: {
+    paddingHorizontal: 24,
+    paddingTop: 30,
     alignItems: 'center',
   },
-  footerText: {
-    color: '#777B86',
-    fontSize: 11,
+  bookTitle: {
+    color: '#F4F4F6',
+    fontSize: 25,
+    fontWeight: '700',
+    textAlign: 'center',
   },
-  center: {
+  bookAuthor: {
+    color: '#9296A2',
+    fontSize: 14,
+    marginTop: 8,
+  },
+  chapterTitle: {
+    color: '#B7A4F5',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 2,
+    textAlign: 'center',
+    marginTop: 38,
+    marginBottom: 24,
+  },
+  content: {
+    flex: 1,
+  },
+  contentContainer: {
+    paddingHorizontal: 24,
+    paddingBottom: 35,
+  },
+  segment: {
+    marginBottom: 24,
+  },
+  segmentText: {
+    color: '#D5D6DC',
+    fontSize: 17,
+    lineHeight: 31,
+  },
+  dialogueSegment: {
+    backgroundColor: '#1C1D27',
+    borderLeftWidth: 3,
+    borderLeftColor: '#9B83E8',
+    borderRadius: 8,
+    padding: 15,
+  },
+  speaker: {
+    color: '#B7A4F5',
+    fontSize: 12,
+    fontWeight: '700',
+    letterSpacing: 1,
+    marginBottom: 7,
+    textTransform: 'uppercase',
+  },
+  dialogueText: {
+    color: '#F0EDF9',
+    fontStyle: 'italic',
+  },
+  emptyContainer: {
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
+    padding: 24,
   },
-  errorTitle: {
-    color: '#F4F4F5',
-    fontSize: 20,
-    fontWeight: '700',
-    marginBottom: 15,
+  emptyText: {
+    color: '#9296A2',
+    fontSize: 15,
+    textAlign: 'center',
+  },
+  footer: {
+    paddingVertical: 14,
+    borderTopWidth: 1,
+    borderTopColor: '#272A32',
+    alignItems: 'center',
+  },
+  footerText: {
+    color: '#777C89',
+    fontSize: 12,
+  },
+  errorText: {
+    color: '#F4F4F6',
+    fontSize: 18,
+    textAlign: 'center',
+    marginTop: 30,
   },
 });
