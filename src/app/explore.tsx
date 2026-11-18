@@ -1,180 +1,317 @@
-import { Image } from 'expo-image';
-import { SymbolView } from 'expo-symbols';
-import { Platform, Pressable, ScrollView, StyleSheet } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ExternalLink } from '@/components/external-link';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Collapsible } from '@/components/ui/collapsible';
-import { WebBadge } from '@/components/web-badge';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { useState } from 'react';
+import {
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 
-export default function TabTwoScreen() {
-  const safeAreaInsets = useSafeAreaInsets();
-  const insets = {
-    ...safeAreaInsets,
-    bottom: safeAreaInsets.bottom + BottomTabInset + Spacing.three,
-  };
-  const theme = useTheme();
+type Book = {
+  id: string;
+  title: string;
+  author: string;
+  genre: string;
+  progress: number;
+  color: string;
+};
 
-  const contentPlatformStyle = Platform.select({
-    android: {
-      paddingTop: insets.top,
-      paddingLeft: insets.left,
-      paddingRight: insets.right,
-      paddingBottom: insets.bottom,
-    },
-    web: {
-      paddingTop: Spacing.six,
-      paddingBottom: Spacing.four,
-    },
+const books: Book[] = [
+  {
+    id: '1',
+    title: 'The Silent Patient',
+    author: 'Alex Michaelides',
+    genre: 'Psychological Thriller',
+    progress: 68,
+    color: '#765B83',
+  },
+  {
+    id: '2',
+    title: 'The Alchemist',
+    author: 'Paulo Coelho',
+    genre: 'Fiction',
+    progress: 35,
+    color: '#98764F',
+  },
+  {
+    id: '3',
+    title: 'Atomic Habits',
+    author: 'James Clear',
+    genre: 'Self Improvement',
+    progress: 0,
+    color: '#527C72',
+  },
+];
+
+export default function LibraryScreen() {
+  const [search, setSearch] = useState('');
+
+  const filteredBooks = books.filter((book) => {
+    const query = search.toLowerCase();
+
+    return (
+      book.title.toLowerCase().includes(query) ||
+      book.author.toLowerCase().includes(query) ||
+      book.genre.toLowerCase().includes(query)
+    );
   });
 
   return (
-    <ScrollView
-      style={[styles.scrollView, { backgroundColor: theme.background }]}
-      contentInset={insets}
-      contentContainerStyle={[styles.contentContainer, contentPlatformStyle]}>
-      <ThemedView style={styles.container}>
-        <ThemedView style={styles.titleContainer}>
-          <ThemedText type="subtitle">Explore</ThemedText>
-          <ThemedText style={styles.centerText} themeColor="textSecondary">
-            This starter app includes example{'\n'}code to help you get started.
-          </ThemedText>
+    <SafeAreaView style={styles.container}>
+      <StatusBar style="light" />
 
-          <ExternalLink href="https://docs.expo.dev" asChild>
-            <Pressable style={({ pressed }) => pressed && styles.pressed}>
-              <ThemedView type="backgroundElement" style={styles.linkButton}>
-                <ThemedText type="link">Expo documentation</ThemedText>
-                <SymbolView
-                  tintColor={theme.text}
-                  name={{ ios: 'arrow.up.right.square', android: 'link', web: 'link' }}
-                  size={12}
-                />
-              </ThemedView>
-            </Pressable>
-          </ExternalLink>
-        </ThemedView>
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.content}
+      >
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.eyebrow}>YOUR COLLECTION</Text>
+            <Text style={styles.heading}>Library</Text>
+          </View>
 
-        <ThemedView style={styles.sectionsWrapper}>
-          <Collapsible title="File-based routing">
-            <ThemedText type="small">
-              This app has two screens: <ThemedText type="code">src/app/index.tsx</ThemedText> and{' '}
-              <ThemedText type="code">src/app/explore.tsx</ThemedText>
-            </ThemedText>
-            <ThemedText type="small">
-              The layout file in <ThemedText type="code">src/app/_layout.tsx</ThemedText> sets up
-              the tab navigator.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/router/introduction">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+          <View style={styles.countBadge}>
+            <Text style={styles.countText}>{books.length} BOOKS</Text>
+          </View>
+        </View>
 
-          <Collapsible title="Android, iOS, and web support">
-            <ThemedView type="backgroundElement" style={styles.collapsibleContent}>
-              <ThemedText type="small">
-                You can open this project on Android, iOS, and the web. To open the web version,
-                press <ThemedText type="smallBold">w</ThemedText> in the terminal running this
-                project.
-              </ThemedText>
-              <Image
-                source={require('@/assets/images/tutorial-web.png')}
-                style={styles.imageTutorial}
-              />
-            </ThemedView>
-          </Collapsible>
+        <Text style={styles.subtitle}>
+          Your stories, all in one place.
+        </Text>
 
-          <Collapsible title="Images">
-            <ThemedText type="small">
-              For static images, you can use the <ThemedText type="code">@2x</ThemedText> and{' '}
-              <ThemedText type="code">@3x</ThemedText> suffixes to provide files for different
-              screen densities.
-            </ThemedText>
-            <Image source={require('@/assets/images/react-logo.png')} style={styles.imageReact} />
-            <ExternalLink href="https://reactnative.dev/docs/images">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+        <TextInput
+          style={styles.searchInput}
+          placeholder="Search books, authors or genres..."
+          placeholderTextColor="#777B86"
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="none"
+          clearButtonMode="while-editing"
+        />
 
-          <Collapsible title="Light and dark mode components">
-            <ThemedText type="small">
-              This template has light and dark mode support. The{' '}
-              <ThemedText type="code">useColorScheme()</ThemedText> hook lets you inspect what the
-              user&apos;s current color scheme is, and so you can adjust UI colors accordingly.
-            </ThemedText>
-            <ExternalLink href="https://docs.expo.dev/develop/user-interface/color-themes/">
-              <ThemedText type="linkPrimary">Learn more</ThemedText>
-            </ExternalLink>
-          </Collapsible>
+        <View style={styles.sectionHeader}>
+          <Text style={styles.sectionTitle}>All books</Text>
+          <Text style={styles.resultCount}>
+            {filteredBooks.length} results
+          </Text>
+        </View>
 
-          <Collapsible title="Animations">
-            <ThemedText type="small">
-              This template includes an example of an animated component. The{' '}
-              <ThemedText type="code">src/components/ui/collapsible.tsx</ThemedText> component uses
-              the powerful <ThemedText type="code">react-native-reanimated</ThemedText> library to
-              animate opening this hint.
-            </ThemedText>
-          </Collapsible>
-        </ThemedView>
-        {Platform.OS === 'web' && <WebBadge />}
-      </ThemedView>
-    </ScrollView>
+        {filteredBooks.length > 0 ? (
+          filteredBooks.map((book) => (
+            <View key={book.id} style={styles.bookCard}>
+              <View
+                style={[
+                  styles.bookCover,
+                  { backgroundColor: book.color },
+                ]}
+              >
+                <Text style={styles.coverInitial}>
+                  {book.title.charAt(0)}
+                </Text>
+                <Text style={styles.coverLabel}>VOXNOVEL</Text>
+              </View>
+
+              <View style={styles.bookInfo}>
+                <Text style={styles.genre}>{book.genre}</Text>
+                <Text style={styles.bookTitle}>{book.title}</Text>
+                <Text style={styles.author}>{book.author}</Text>
+
+                <View style={styles.progressHeader}>
+                  <Text style={styles.progressLabel}>
+                    {book.progress > 0 ? 'Reading progress' : 'Not started'}
+                  </Text>
+                  <Text style={styles.progressValue}>
+                    {book.progress}%
+                  </Text>
+                </View>
+
+                <View style={styles.progressTrack}>
+                  <View
+                    style={[
+                      styles.progressFill,
+                      { width: `${book.progress}%` },
+                    ]}
+                  />
+                </View>
+              </View>
+            </View>
+          ))
+        ) : (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>No books found</Text>
+            <Text style={styles.emptyDescription}>
+              Try searching with another title, author or genre.
+            </Text>
+          </View>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  scrollView: {
-    flex: 1,
-  },
-  contentContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-  },
   container: {
-    maxWidth: MaxContentWidth,
-    flexGrow: 1,
+    flex: 1,
+    backgroundColor: '#111318',
   },
-  titleContainer: {
-    gap: Spacing.three,
-    alignItems: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.six,
+  content: {
+    padding: 22,
+    paddingBottom: 40,
   },
-  centerText: {
-    textAlign: 'center',
-  },
-  pressed: {
-    opacity: 0.7,
-  },
-  linkButton: {
+  header: {
     flexDirection: 'row',
-    paddingHorizontal: Spacing.four,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.five,
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  eyebrow: {
+    color: '#A78BFA',
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 2,
+  },
+  heading: {
+    color: '#F4F4F5',
+    fontSize: 32,
+    fontWeight: '800',
+    marginTop: 6,
+  },
+  countBadge: {
+    backgroundColor: '#252331',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 20,
+  },
+  countText: {
+    color: '#C4B5FD',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  subtitle: {
+    color: '#9295A0',
+    fontSize: 14,
+    marginTop: 8,
+    marginBottom: 24,
+  },
+  searchInput: {
+    backgroundColor: '#1D2028',
+    borderWidth: 1,
+    borderColor: '#30333D',
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    color: '#FFFFFF',
+    fontSize: 14,
+    marginBottom: 28,
+  },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 16,
+  },
+  sectionTitle: {
+    color: '#F4F4F5',
+    fontSize: 19,
+    fontWeight: '700',
+  },
+  resultCount: {
+    color: '#858995',
+    fontSize: 12,
+  },
+  bookCard: {
+    flexDirection: 'row',
+    backgroundColor: '#1D2028',
+    borderRadius: 15,
+    padding: 12,
+    marginBottom: 14,
+    borderWidth: 1,
+    borderColor: '#2C2F38',
+  },
+  bookCover: {
+    width: 94,
+    height: 132,
+    borderRadius: 9,
     justifyContent: 'center',
-    gap: Spacing.one,
     alignItems: 'center',
   },
-  sectionsWrapper: {
-    gap: Spacing.five,
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.three,
+  coverInitial: {
+    color: '#FFFFFF',
+    fontSize: 48,
+    fontWeight: '800',
   },
-  collapsibleContent: {
+  coverLabel: {
+    color: '#FFFFFF',
+    fontSize: 7,
+    fontWeight: '700',
+    letterSpacing: 2,
+    marginTop: 8,
+  },
+  bookInfo: {
+    flex: 1,
+    justifyContent: 'center',
+    paddingLeft: 14,
+  },
+  genre: {
+    color: '#A78BFA',
+    fontSize: 10,
+    fontWeight: '700',
+    textTransform: 'uppercase',
+    letterSpacing: 0.7,
+  },
+  bookTitle: {
+    color: '#F4F4F5',
+    fontSize: 16,
+    fontWeight: '700',
+    marginTop: 7,
+  },
+  author: {
+    color: '#9295A0',
+    fontSize: 12,
+    marginTop: 4,
+  },
+  progressHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    marginTop: 17,
+    marginBottom: 7,
+  },
+  progressLabel: {
+    color: '#9295A0',
+    fontSize: 10,
+  },
+  progressValue: {
+    color: '#C4B5FD',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  progressTrack: {
+    height: 5,
+    backgroundColor: '#353844',
+    borderRadius: 5,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    backgroundColor: '#A78BFA',
+    borderRadius: 5,
+  },
+  emptyState: {
     alignItems: 'center',
+    paddingVertical: 55,
   },
-  imageTutorial: {
-    width: '100%',
-    aspectRatio: 296 / 171,
-    borderRadius: Spacing.three,
-    marginTop: Spacing.two,
+  emptyTitle: {
+    color: '#F4F4F5',
+    fontSize: 17,
+    fontWeight: '700',
   },
-  imageReact: {
-    width: 100,
-    height: 100,
-    alignSelf: 'center',
+  emptyDescription: {
+    color: '#9295A0',
+    fontSize: 12,
+    textAlign: 'center',
+    marginTop: 8,
   },
 });
