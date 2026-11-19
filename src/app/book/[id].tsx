@@ -94,6 +94,7 @@ export default function BookDetailsScreen() {
           </Text>
         </View>
 
+        {/* Start Reading */}
         <Pressable
           style={styles.startButton}
           onPress={() =>
@@ -105,6 +106,21 @@ export default function BookDetailsScreen() {
         >
           <Text style={styles.startButtonText}>
             Start Reading →
+          </Text>
+        </Pressable>
+
+        {/* Manage Characters */}
+        <Pressable
+          style={styles.manageButton}
+          onPress={() =>
+            router.push({
+              pathname: '/characters/[id]',
+              params: { id: book.id },
+            })
+          }
+        >
+          <Text style={styles.manageButtonText}>
+            Manage Characters & Voices
           </Text>
         </Pressable>
       </ScrollView>
@@ -242,6 +258,20 @@ const styles = StyleSheet.create({
     color: '#171421',
     fontSize: 15,
     fontWeight: '800',
+  },
+  manageButton: {
+    backgroundColor: '#1D2028',
+    paddingVertical: 16,
+    borderRadius: 13,
+    alignItems: 'center',
+    marginTop: 12,
+    borderWidth: 1,
+    borderColor: '#A78BFA',
+  },
+  manageButtonText: {
+    color: '#C4B5FD',
+    fontSize: 14,
+    fontWeight: '700',
   },
   errorContainer: {
     flex: 1,
