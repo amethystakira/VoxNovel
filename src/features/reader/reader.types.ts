@@ -4,6 +4,8 @@ export type ReaderSegment = {
   type: 'narration' | 'dialogue';
   text: string;
   speaker?: string;
+  startTime: number;
+  endTime: number;
 };
 
 export type Chapter = {

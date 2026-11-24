@@ -41,13 +41,11 @@ export default function ReaderScreen() {
   const duration = status.duration || 0;
   const currentTime = status.currentTime || 0;
 
-  const currentSegment =
-    duration > 0 && segments.length > 0
-      ? Math.min(
-          Math.floor((currentTime / duration) * segments.length),
-          segments.length - 1
-        )
-      : 0;
+const currentSegment = segments.findIndex(
+  (segment) =>
+    currentTime >= segment.startTime &&
+    currentTime < segment.endTime
+);
 
 useEffect(() => {
   player.setPlaybackRate(speed);
@@ -73,14 +71,13 @@ useEffect(() => {
     player.play();
   };
 
-  const jumpToSegment = (index: number) => {
-    if (index < 0 || index >= segments.length || duration <= 0) {
-      return;
-    }
+ const jumpToSegment = (index: number) => {
+  if (index < 0 || index >= segments.length) {
+    return;
+  }
 
-    const segmentTime = (index / segments.length) * duration;
-    player.seekTo(segmentTime);
-  };
+  player.seekTo(segments[index].startTime);
+};
 
   const cycleSpeed = () => {
     const currentIndex = SPEEDS.indexOf(speed);
@@ -165,7 +162,8 @@ useEffect(() => {
               <View>
                 <Text style={styles.playerLabel}>NOW PLAYING</Text>
                 <Text style={styles.playerTitle}>
-                  {segments[currentSegment]?.speaker ?? 'Narrator'}
+                  {segments[currentSegment]?.speaker ??
+  (currentSegment === -1 ? 'Audio complete' : 'Narrator')}
                 </Text>
               </View>
 
