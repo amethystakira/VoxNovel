@@ -1,0 +1,109 @@
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AudioJobStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+enum SegmentType {
+  NARRATION
+  DIALOGUE
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  name      String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  books Book[]
+}
+
+model Book {
+  id          String   @id @default(uuid())
+  title       String
+  author      String?
+  description String?
+  coverUrl    String?
+  language    String   @default("en")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  userId   String
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chapters Chapter[]
+}
+
+model Chapter {
+  id        String   @id @default(uuid())
+  title     String
+  order     Int
+  createdAt DateTime @default(now())
+
+  bookId    String
+  book      Book           @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  segments  AudioSegment[]
+  jobs      AudioJob[]
+
+  @@unique([bookId, order])
+}
+
+model Character {
+  id        String   @id @default(uuid())
+  name      String
+  createdAt DateTime @default(now())
+
+  voiceId   String?
+  voice     Voice? @relation(fields: [voiceId], references: [id], onDelete: SetNull)
+}
+
+model Voice {
+  id          String   @id @default(uuid())
+  name        String
+  provider    String
+  voiceKey    String
+  language    String   @default("en")
+  createdAt   DateTime @default(now())
+
+  characters Character[]
+}
+
+model AudioJob {
+  id          String         @id @default(uuid())
+  status      AudioJobStatus @default(PENDING)
+  progress    Int            @default(0)
+  error       String?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  chapterId String
+  chapter   Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+}
+
+model AudioSegment {
+  id        String      @id @default(uuid())
+  type      SegmentType
+  text      String
+  speaker   String?
+  audioUrl  String?
+  startTime Float
+  endTime   Float
+  order     Int
+  createdAt DateTime    @default(now())
+
+  chapterId String
+  chapter   Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@unique([chapterId, order])
+}

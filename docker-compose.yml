@@ -1,0 +1,17 @@
+
+services:
+  postgres:
+    image: postgres:16
+    container_name: voxnovel-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: voxnovel
+      POSTGRES_PASSWORD: voxnovel_dev
+      POSTGRES_DB: voxnovel
+    ports:
+      - "5433:5432"
+    volumes:
+      - voxnovel_data:/var/lib/postgresql/data
+
+volumes:
+  voxnovel_data:

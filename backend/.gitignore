@@ -1,0 +1,16 @@
+# Environment variables
+.env
+
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Generated Prisma Client
+/src/generated/prisma
+
+# Generated AI-agent skills
+.agents/
+.claude/
+.windsurf/
