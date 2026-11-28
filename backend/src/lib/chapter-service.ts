@@ -14,6 +14,18 @@ export async function listBookChapters(bookId: string, userId: string) {
   });
 }
 
+export async function getBookChapter(bookId: string, userId: string, chapterId: string) {
+  const book = await prisma.book.findFirst({
+    where: { id: bookId, userId },
+    select: { id: true },
+  });
+  if (!book) return { kind: "book_not_found" as const };
+
+  const chapter = await prisma.chapter.findFirst({ where: { id: chapterId, bookId: book.id } });
+  if (!chapter) return { kind: "chapter_not_found" as const };
+  return { kind: "found" as const, chapter };
+}
+
 type CreateChapterResult =
   | { kind: "not_found" }
   | { kind: "invalid_order"; maximum: number }
