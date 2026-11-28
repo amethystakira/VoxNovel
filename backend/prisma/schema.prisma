@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -40,9 +39,11 @@ model Book {
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  userId   String
-  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  chapters Chapter[]
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  chapters        Chapter[]
+  narratorVoiceId String?
+  narratorVoice   Voice?    @relation("BookNarrator", fields: [narratorVoiceId], references: [id], onDelete: SetNull)
 }
 
 model Chapter {
@@ -52,21 +53,12 @@ model Chapter {
   order     Int
   createdAt DateTime @default(now())
 
-  bookId    String
-  book      Book           @relation(fields: [bookId], references: [id], onDelete: Cascade)
-  segments  AudioSegment[]
-  jobs      AudioJob[]
+  bookId   String
+  book     Book           @relation(fields: [bookId], references: [id], onDelete: Cascade)
+  segments AudioSegment[]
+  jobs     AudioJob[]
 
   @@unique([bookId, order])
-}
-
-model Character {
-  id        String   @id @default(uuid())
-  name      String
-  createdAt DateTime @default(now())
-
-  voiceId   String?
-  voice     Voice? @relation(fields: [voiceId], references: [id], onDelete: SetNull)
 }
 
 model Voice {
@@ -75,18 +67,22 @@ model Voice {
   provider    String
   voiceKey    String
   language    String   @default("en")
+  description String?
+  gender      String?
   createdAt   DateTime @default(now())
 
-  characters Character[]
+  books Book[] @relation("BookNarrator")
+
+  @@unique([provider, voiceKey])
 }
 
 model AudioJob {
-  id          String         @id @default(uuid())
-  status      AudioJobStatus @default(PENDING)
-  progress    Int            @default(0)
-  error       String?
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id        String         @id @default(uuid())
+  status    AudioJobStatus @default(PENDING)
+  progress  Int            @default(0)
+  error     String?
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
 
   chapterId String
   chapter   Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
