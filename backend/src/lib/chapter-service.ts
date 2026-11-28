@@ -1,5 +1,18 @@
 import { prisma } from "./prisma.js";
+import type { Prisma } from "../generated/prisma/client.js";
 import type { ChapterCreateInput, ChapterUpdateInput } from "../validation/chapter-input.js";
+
+async function runSerializable<T>(operation: (tx: Prisma.TransactionClient) => Promise<T>) {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
+    } catch (error) {
+      const retryable = Boolean(error && typeof error === "object" && "code" in error && error.code === "P2034");
+      if (!retryable || attempt >= 2) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 10 * (attempt + 1)));
+    }
+  }
+}
 
 export async function listBookChapters(bookId: string, userId: string) {
   const book = await prisma.book.findFirst({
@@ -32,7 +45,7 @@ export async function updateBookChapter(
   chapterId: string,
   input: ChapterUpdateInput,
 ) {
-  return prisma.$transaction(async (tx) => {
+  return runSerializable(async (tx) => {
     const book = await tx.book.findFirst({
       where: { id: bookId, userId },
       select: { id: true },
@@ -66,12 +79,24 @@ export async function updateBookChapter(
       const updated = await tx.chapter.update({ where: { id: chapter.id }, data });
       if (chapter.id === chapterId) updatedChapter = updated;
     }
+    if (input.text !== undefined && input.text !== moving!.text) {
+      const reason = "Chapter text changed; regenerate audio to continue playback.";
+      await tx.audioJob.updateMany({
+        where: { chapterId, status: "COMPLETED" },
+        data: { status: "OUTDATED", progress: 0, audioUrl: null, duration: null, error: reason },
+      });
+      await tx.audioJob.updateMany({
+        where: { chapterId, status: { in: ["PENDING", "PROCESSING"] } },
+        data: { status: "FAILED", error: reason, completedAt: new Date() },
+      });
+      await tx.audioSegment.deleteMany({ where: { chapterId } });
+    }
     return { kind: "updated" as const, chapter: updatedChapter };
-  }, { isolationLevel: "Serializable" });
+  });
 }
 
 export async function deleteBookChapter(bookId: string, userId: string, chapterId: string) {
-  return prisma.$transaction(async (tx) => {
+  return runSerializable(async (tx) => {
     const book = await tx.book.findFirst({
       where: { id: bookId, userId },
       select: { id: true },
@@ -95,7 +120,7 @@ export async function deleteBookChapter(bookId: string, userId: string, chapterI
       }
     }
     return { kind: "deleted" as const };
-  }, { isolationLevel: "Serializable" });
+  });
 }
 
 type CreateChapterResult =
@@ -108,7 +133,7 @@ export async function createBookChapter(
   userId: string,
   input: ChapterCreateInput,
 ): Promise<CreateChapterResult> {
-  return prisma.$transaction(async (tx) => {
+  return runSerializable(async (tx) => {
     const book = await tx.book.findFirst({ where: { id: bookId, userId }, select: { id: true } });
     if (!book) return { kind: "not_found" };
 
@@ -135,5 +160,5 @@ export async function createBookChapter(
       data: { bookId, title: input.title, text: input.text, order },
     });
     return { kind: "created", chapter };
-  }, { isolationLevel: "Serializable" });
+  });
 }
