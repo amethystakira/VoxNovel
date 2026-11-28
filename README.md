@@ -50,6 +50,7 @@ npx expo start
 ## Mobile flows
 
 - The home and library tabs fetch the backend book list and support pull to refresh.
+- The app stores the last opened book locally and restores a continue card after restart.
 - Create, edit, and delete books and chapters from the app.
 - Choose one Kokoro narrator for a book.
 - Generate chapter narration, follow progress, and retry failed or outdated jobs.
