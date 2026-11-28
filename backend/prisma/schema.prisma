@@ -77,12 +77,17 @@ model Voice {
 }
 
 model AudioJob {
-  id        String         @id @default(uuid())
-  status    AudioJobStatus @default(PENDING)
-  progress  Int            @default(0)
-  error     String?
-  createdAt DateTime       @default(now())
-  updatedAt DateTime       @updatedAt
+  id          String         @id @default(uuid())
+  status      AudioJobStatus @default(PENDING)
+  progress    Int            @default(0)
+  error       String?
+  audioUrl    String?
+  duration    Float?
+  attempts    Int            @default(0)
+  startedAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
 
   chapterId String
   chapter   Chapter @relation(fields: [chapterId], references: [id], onDelete: Cascade)
