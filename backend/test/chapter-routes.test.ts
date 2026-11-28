@@ -5,15 +5,25 @@ import { app } from "../src/app.js";
 import { prisma } from "../src/lib/prisma.js";
 
 const ownerEmail = `chapter-api-${randomUUID()}@voxnovel.local`;
+const otherOwnerEmail = `chapter-api-other-${randomUUID()}@voxnovel.local`;
 process.env.DEV_USER_EMAIL = ownerEmail;
 let server: ReturnType<typeof app.listen>;
 let baseUrl: string;
 let bookId: string;
+let otherBookId: string;
+let otherChapterId: string;
 
 before(async () => {
   const user = await prisma.user.create({ data: { email: ownerEmail } });
   const book = await prisma.book.create({ data: { title: "Chapter API Book", userId: user.id } });
   bookId = book.id;
+  const otherUser = await prisma.user.create({ data: { email: otherOwnerEmail } });
+  const otherBook = await prisma.book.create({ data: { title: "Other Book", userId: otherUser.id } });
+  otherBookId = otherBook.id;
+  const otherChapter = await prisma.chapter.create({
+    data: { bookId: otherBookId, title: "Private Chapter", text: "Private text", order: 0 },
+  });
+  otherChapterId = otherChapter.id;
   server = app.listen(0);
   await new Promise<void>((resolve) => server.once("listening", resolve));
   const address = server.address();
@@ -26,6 +36,7 @@ after(async () => {
     server.close((error) => (error ? reject(error) : resolve())),
   );
   await prisma.user.deleteMany({ where: { email: ownerEmail } });
+  await prisma.user.deleteMany({ where: { email: otherOwnerEmail } });
   await prisma.$disconnect();
 });
 
@@ -111,11 +122,43 @@ test("chapter list and create endpoints return ordered chapter text", async () =
   const unchanged = await request(`${collectionPath}/${middleId}`);
   assert.equal((await unchanged.json()).data.text, "Updated text");
 
+  const job = await prisma.audioJob.create({ data: { chapterId: middleId } });
+  const segment = await prisma.audioSegment.create({
+    data: {
+      chapterId: middleId,
+      type: "NARRATION",
+      text: "segment text",
+      startTime: 0,
+      endTime: 1,
+      order: 0,
+    },
+  });
+  const deleted = await request(`${collectionPath}/${middleId}`, { method: "DELETE" });
+  assert.equal(deleted.status, 200);
+  assert.equal(await prisma.audioJob.findUnique({ where: { id: job.id } }), null);
+  assert.equal(await prisma.audioSegment.findUnique({ where: { id: segment.id } }), null);
+  assert.equal((await request(`${collectionPath}/${middleId}`)).status, 404);
+
+  const afterDelete = await request(collectionPath);
+  const remaining = (await afterDelete.json()).data;
+  assert.deepEqual(remaining.map((chapter: { title: string }) => chapter.title), ["Last", "First"]);
+  assert.deepEqual(remaining.map((chapter: { order: number }) => chapter.order), [0, 1]);
+
   const invalidOrder = await request(collectionPath, {
     method: "POST",
     body: JSON.stringify({ title: "Out of range", text: "Body", order: 9 }),
   });
   assert.equal(invalidOrder.status, 400);
+
+  assert.equal((await request(`/api/books/${otherBookId}/chapters`)).status, 404);
+  assert.equal((await request(`/api/books/${otherBookId}/chapters/${otherChapterId}`)).status, 404);
+  assert.equal(
+    (await request(`/api/books/${otherBookId}/chapters`, {
+      method: "POST",
+      body: JSON.stringify({ title: "No access", text: "Must not be created" }),
+    })).status,
+    404,
+  );
 });
 
 function lastChapterId(chapters: Array<{ title: string; id: string }>) {
