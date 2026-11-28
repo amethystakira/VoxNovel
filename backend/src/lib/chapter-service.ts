@@ -7,11 +7,18 @@ async function runSerializable<T>(operation: (tx: Prisma.TransactionClient) => P
     try {
       return await prisma.$transaction(operation, { isolationLevel: "Serializable" });
     } catch (error) {
-      const retryable = Boolean(error && typeof error === "object" && "code" in error && error.code === "P2034");
-      if (!retryable || attempt >= 2) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 10 * (attempt + 1)));
+      if (!isSerializationConflict(error) || attempt >= 3) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 15 * (attempt + 1)));
     }
   }
+}
+
+function isSerializationConflict(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const value = error as { code?: unknown; originalCode?: unknown; cause?: unknown; kind?: unknown; message?: unknown };
+  if (value.code === "P2034" || value.code === "40001" || value.originalCode === "40001") return true;
+  if (value.kind === "TransactionWriteConflict" || (typeof value.message === "string" && value.message.includes("could not serialize access"))) return true;
+  return isSerializationConflict(value.cause);
 }
 
 export async function listBookChapters(bookId: string, userId: string) {
