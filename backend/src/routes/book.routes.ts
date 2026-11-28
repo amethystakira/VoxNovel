@@ -1,4 +1,5 @@
 import { Router, type Response } from "express";
+import { getDevelopmentUserId } from "../lib/development-user.js";
 import { prisma } from "../lib/prisma.js";
 
 const router = Router();
@@ -11,17 +12,6 @@ type BookInput = {
   coverUrl?: string | null;
   language?: string;
 };
-
-async function getDevelopmentUserId() {
-  const email = process.env.DEV_USER_EMAIL?.trim() || "dev@voxnovel.local";
-  const user = await prisma.user.upsert({
-    where: { email },
-    update: {},
-    create: { email, name: "VoxNovel Development User" },
-    select: { id: true },
-  });
-  return user.id;
-}
 
 function parseBookInput(body: unknown, partial = false): { data: BookInput } | { error: string } {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
