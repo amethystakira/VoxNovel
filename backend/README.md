@@ -30,7 +30,7 @@ All successful responses use `{ "success": true, "data": ... }`. Errors use `{ "
 | --- | --- | --- |
 | `GET` | `/api/books` | List this development user's books, newest first, with chapters ordered by chapter order |
 | `POST` | `/api/books` | Create a book; `title` is required |
-| `GET` | `/api/books/:bookId` | Get one owned book with its chapters |
+| `GET` | `/api/books/:bookId` | Get one owned book with its chapters and selected narrator |
 | `PATCH` | `/api/books/:bookId` | Update one or more supplied fields |
 | `DELETE` | `/api/books/:bookId` | Delete an owned book and its dependent chapters |
 
@@ -42,6 +42,24 @@ Example:
 curl -X POST http://localhost:5050/api/books \
   -H 'content-type: application/json' \
   -d '{"title":"The Example","author":"A. Writer","language":"en"}'
+```
+
+## Narrator voices
+
+Each book can have one selected narrator. A book may remain without a narrator until one is chosen. The backend exposes the catalog and assignment endpoints:
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| `GET` | `/api/voices` | List the supported Kokoro voices |
+| `PATCH` | `/api/books/:bookId/narrator` | Assign a voice with `{ "voiceId": "<uuid>" }`; send `null` to clear it |
+
+Book list and detail responses include `narratorVoice` (`null` when unset). Voice assignment accepts only a catalog voice and an owned book. Invalid input returns `400`; an unknown or unowned book/voice returns `404`. The catalog migration currently seeds Adam (`am_adam`), Michael (`am_michael`), Sarah (`af_sarah`), and Emma (`bf_emma`).
+
+```sh
+curl http://localhost:5050/api/voices
+curl -X PATCH http://localhost:5050/api/books/<book-id>/narrator \
+  -H 'content-type: application/json' \
+  -d '{"voiceId":"e011b9df-ea0c-44f4-b380-07f0a556a002"}'
 ```
 
 ## Verification
