@@ -1,6 +1,7 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "./prisma.js";
+import { validateGeneratedTimeline } from "./audio-timeline.js";
 
 const audioStorageDir = path.resolve(process.env.AUDIO_STORAGE_DIR ?? "./storage/audio");
 const getAudioServiceUrl = () => process.env.AUDIO_SERVICE_URL ?? "http://127.0.0.1:8000";
@@ -57,7 +58,7 @@ export async function getAudioJobMetadata(bookId: string, chapterId: string, job
     error: job.error,
     audioUrl: job.audioUrl,
     duration: job.duration,
-    segments: job.chapter.segments,
+    segments: job.status === "COMPLETED" ? job.chapter.segments : [],
   };
 }
 
@@ -126,8 +127,20 @@ export async function processNextAudioJob() {
     if (!/^[0-9a-f-]{36}\.wav$/i.test(completed.filename) || completed.filename !== `${job.id}.wav`) {
       throw new Error("Audio service returned an invalid artifact name");
     }
+    const timelineError = validateGeneratedTimeline(completed.duration, completed.segments);
+    if (timelineError) throw new Error(timelineError);
     const audioUrl = `${getPublicApiUrl().replace(/\/$/, "")}/media/audio/${encodeURIComponent(completed.filename)}`;
-    await prisma.$transaction(async (tx) => {
+    const finalized = await prisma.$transaction(async (tx) => {
+      const currentJob = await tx.audioJob.findUnique({ where: { id: job.id }, select: { status: true } });
+      if (!currentJob || currentJob.status !== "PROCESSING") return false;
+      const currentChapter = await tx.chapter.findUnique({ where: { id: job.chapterId }, select: { text: true } });
+      if (!currentChapter || currentChapter.text !== job.chapter.text) {
+        await tx.audioJob.update({
+          where: { id: job.id },
+          data: { status: "OUTDATED", progress: 0, error: "Chapter text changed while audio was generating; regenerate audio." },
+        });
+        return false;
+      }
       await tx.audioSegment.deleteMany({ where: { chapterId: job.chapterId } });
       if (completed.segments.length) {
         await tx.audioSegment.createMany({
@@ -146,7 +159,9 @@ export async function processNextAudioJob() {
         where: { id: job.id },
         data: { status: "COMPLETED", progress: 100, audioUrl, duration: completed.duration, completedAt: new Date(), error: null },
       });
-    });
+      return true;
+    }, { isolationLevel: "Serializable" });
+    if (!finalized) await unlink(path.join(audioStorageDir, completed.filename)).catch(() => undefined);
   } catch (error) {
     const message = error instanceof Error ? error.message : "Audio generation failed";
     await prisma.audioJob.updateMany({
