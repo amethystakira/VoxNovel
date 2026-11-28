@@ -3,8 +3,8 @@ import path from "node:path";
 import { prisma } from "./prisma.js";
 
 const audioStorageDir = path.resolve(process.env.AUDIO_STORAGE_DIR ?? "./storage/audio");
-const audioServiceUrl = process.env.AUDIO_SERVICE_URL ?? "http://127.0.0.1:8000";
-const PUBLIC_API_URL = process.env.PUBLIC_API_URL ?? "http://localhost:5050";
+const getAudioServiceUrl = () => process.env.AUDIO_SERVICE_URL ?? "http://127.0.0.1:8000";
+const getPublicApiUrl = () => process.env.PUBLIC_API_URL ?? "http://localhost:5050";
 
 export async function createChapterAudioJob(bookId: string, chapterId: string, userId: string) {
   const book = await prisma.book.findFirst({ where: { id: bookId, userId }, include: { narratorVoice: true } });
@@ -110,7 +110,7 @@ export async function processNextAudioJob() {
     const voice = job.chapter.book.narratorVoice;
     if (!voice || voice.provider !== "kokoro") throw new Error("The book narrator is unavailable");
     await mkdir(audioStorageDir, { recursive: true });
-    const response = await fetch(`${audioServiceUrl}/generate`, {
+    const response = await fetch(`${getAudioServiceUrl()}/generate`, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jobId: job.id, text: job.chapter.text, voiceKey: voice.voiceKey, language: voice.language }),
@@ -126,7 +126,7 @@ export async function processNextAudioJob() {
     if (!/^[0-9a-f-]{36}\.wav$/i.test(completed.filename) || completed.filename !== `${job.id}.wav`) {
       throw new Error("Audio service returned an invalid artifact name");
     }
-    const audioUrl = `${PUBLIC_API_URL.replace(/\/$/, "")}/media/audio/${encodeURIComponent(completed.filename)}`;
+    const audioUrl = `${getPublicApiUrl().replace(/\/$/, "")}/media/audio/${encodeURIComponent(completed.filename)}`;
     await prisma.$transaction(async (tx) => {
       await tx.audioSegment.deleteMany({ where: { chapterId: job.chapterId } });
       if (completed.segments.length) {
