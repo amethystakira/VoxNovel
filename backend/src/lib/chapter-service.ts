@@ -70,6 +70,34 @@ export async function updateBookChapter(
   }, { isolationLevel: "Serializable" });
 }
 
+export async function deleteBookChapter(bookId: string, userId: string, chapterId: string) {
+  return prisma.$transaction(async (tx) => {
+    const book = await tx.book.findFirst({
+      where: { id: bookId, userId },
+      select: { id: true },
+    });
+    if (!book) return { kind: "book_not_found" as const };
+
+    const chapters = await tx.chapter.findMany({
+      where: { bookId: book.id },
+      orderBy: [{ order: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    });
+    const deletedIndex = chapters.findIndex((chapter) => chapter.id === chapterId);
+    if (deletedIndex === -1) return { kind: "chapter_not_found" as const };
+
+    await tx.chapter.delete({ where: { id: chapterId } });
+    const remaining = chapters.filter((chapter) => chapter.id !== chapterId);
+    if (remaining.length > 0) {
+      const offset = Math.max(0, ...chapters.map((chapter) => chapter.order)) + chapters.length + 1;
+      await tx.chapter.updateMany({ where: { bookId: book.id }, data: { order: { increment: offset } } });
+      for (let index = 0; index < remaining.length; index += 1) {
+        await tx.chapter.update({ where: { id: remaining[index]!.id }, data: { order: index } });
+      }
+    }
+    return { kind: "deleted" as const };
+  }, { isolationLevel: "Serializable" });
+}
+
 type CreateChapterResult =
   | { kind: "not_found" }
   | { kind: "invalid_order"; maximum: number }
