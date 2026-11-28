@@ -1,0 +1,6 @@
+fastapi==0.115.12
+uvicorn[standard]==0.34.2
+kokoro==0.9.4
+soundfile==0.13.1
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0+cpu
