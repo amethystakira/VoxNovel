@@ -3,6 +3,17 @@ import { getDevelopmentUserId } from "../lib/development-user.js";
 import { prisma } from "../lib/prisma.js";
 
 const router = Router();
+const chapterSummary = {
+  id: true,
+  title: true,
+  order: true,
+  createdAt: true,
+  jobs: {
+    orderBy: { createdAt: "desc" },
+    take: 1,
+    select: { id: true, status: true, progress: true, error: true, audioUrl: true, duration: true, createdAt: true },
+  },
+} as const;
 const editableFields = ["title", "author", "description", "coverUrl", "language"] as const;
 type EditableField = (typeof editableFields)[number];
 type BookInput = {
@@ -81,7 +92,7 @@ router.get("/", async (_req, res) => {
     const books = await prisma.book.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
-      include: { narratorVoice: true, chapters: { orderBy: { order: "asc" } } },
+      include: { narratorVoice: true, chapters: { orderBy: { order: "asc" }, select: chapterSummary } },
     });
     res.status(200).json({ success: true, count: books.length, data: books });
   } catch (error) {
@@ -95,7 +106,7 @@ router.get("/:bookId", async (req, res) => {
     const userId = await getDevelopmentUserId();
     const book = await prisma.book.findFirst({
       where: { id: req.params.bookId, userId },
-      include: { narratorVoice: true, chapters: { orderBy: { order: "asc" } } },
+      include: { narratorVoice: true, chapters: { orderBy: { order: "asc" }, select: chapterSummary } },
     });
     if (!book) return res.status(404).json({ success: false, message: "Book not found" });
     return res.status(200).json({ success: true, data: book });
@@ -112,7 +123,7 @@ router.post("/", async (req, res) => {
     const userId = await getDevelopmentUserId();
     const book = await prisma.book.create({
       data: { ...parsed.data, title: parsed.data.title!, userId },
-      include: { chapters: true },
+      include: { chapters: { orderBy: { order: "asc" }, select: chapterSummary } },
     });
     return res.status(201).json({ success: true, data: book });
   } catch (error) {
@@ -135,7 +146,7 @@ router.patch("/:bookId", async (req, res) => {
     }
     const book = await prisma.book.findFirst({
       where: { id: req.params.bookId, userId },
-      include: { chapters: { orderBy: { order: "asc" } } },
+      include: { chapters: { orderBy: { order: "asc" }, select: chapterSummary } },
     });
     return res.status(200).json({ success: true, data: book });
   } catch (error) {
