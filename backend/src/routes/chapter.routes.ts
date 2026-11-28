@@ -1,6 +1,12 @@
 import { Router } from "express";
 import { getDevelopmentUserId } from "../lib/development-user.js";
-import { createBookChapter, getBookChapter, listBookChapters, updateBookChapter } from "../lib/chapter-service.js";
+import {
+  createBookChapter,
+  deleteBookChapter,
+  getBookChapter,
+  listBookChapters,
+  updateBookChapter,
+} from "../lib/chapter-service.js";
 import { parseChapterCreateInput, parseChapterUpdateInput } from "../validation/chapter-input.js";
 
 const router = Router();
@@ -89,6 +95,23 @@ router.patch("/:bookId/chapters/:chapterId", async (req, res) => {
   } catch (error) {
     console.error("Failed to update chapter:", error);
     return res.status(500).json({ success: false, message: "Failed to update chapter" });
+  }
+});
+
+router.delete("/:bookId/chapters/:chapterId", async (req, res) => {
+  try {
+    const userId = await getDevelopmentUserId();
+    const result = await deleteBookChapter(req.params.bookId, userId, req.params.chapterId);
+    if (result.kind === "book_not_found") {
+      return res.status(404).json({ success: false, message: "Book not found" });
+    }
+    if (result.kind === "chapter_not_found") {
+      return res.status(404).json({ success: false, message: "Chapter not found" });
+    }
+    return res.status(200).json({ success: true, message: "Chapter deleted" });
+  } catch (error) {
+    console.error("Failed to delete chapter:", error);
+    return res.status(500).json({ success: false, message: "Failed to delete chapter" });
   }
 });
 
