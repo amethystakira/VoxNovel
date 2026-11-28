@@ -1,5 +1,5 @@
 import { prisma } from "./prisma.js";
-import type { ChapterCreateInput } from "../validation/chapter-input.js";
+import type { ChapterCreateInput, ChapterUpdateInput } from "../validation/chapter-input.js";
 
 export async function listBookChapters(bookId: string, userId: string) {
   const book = await prisma.book.findFirst({
@@ -24,6 +24,29 @@ export async function getBookChapter(bookId: string, userId: string, chapterId: 
   const chapter = await prisma.chapter.findFirst({ where: { id: chapterId, bookId: book.id } });
   if (!chapter) return { kind: "chapter_not_found" as const };
   return { kind: "found" as const, chapter };
+}
+
+export async function updateBookChapterContent(
+  bookId: string,
+  userId: string,
+  chapterId: string,
+  input: Pick<ChapterUpdateInput, "title" | "text">,
+) {
+  const book = await prisma.book.findFirst({
+    where: { id: bookId, userId },
+    select: { id: true },
+  });
+  if (!book) return { kind: "book_not_found" as const };
+
+  const result = await prisma.chapter.updateMany({
+    where: { id: chapterId, bookId: book.id },
+    data: input,
+  });
+  if (result.count === 0) return { kind: "chapter_not_found" as const };
+
+  const chapter = await prisma.chapter.findFirst({ where: { id: chapterId, bookId: book.id } });
+  if (!chapter) return { kind: "chapter_not_found" as const };
+  return { kind: "updated" as const, chapter };
 }
 
 type CreateChapterResult =
