@@ -26,27 +26,48 @@ export async function getBookChapter(bookId: string, userId: string, chapterId: 
   return { kind: "found" as const, chapter };
 }
 
-export async function updateBookChapterContent(
+export async function updateBookChapter(
   bookId: string,
   userId: string,
   chapterId: string,
-  input: Pick<ChapterUpdateInput, "title" | "text">,
+  input: ChapterUpdateInput,
 ) {
-  const book = await prisma.book.findFirst({
-    where: { id: bookId, userId },
-    select: { id: true },
-  });
-  if (!book) return { kind: "book_not_found" as const };
+  return prisma.$transaction(async (tx) => {
+    const book = await tx.book.findFirst({
+      where: { id: bookId, userId },
+      select: { id: true },
+    });
+    if (!book) return { kind: "book_not_found" as const };
 
-  const result = await prisma.chapter.updateMany({
-    where: { id: chapterId, bookId: book.id },
-    data: input,
-  });
-  if (result.count === 0) return { kind: "chapter_not_found" as const };
+    const chapters = await tx.chapter.findMany({
+      where: { bookId: book.id },
+      orderBy: [{ order: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+    });
+    const currentIndex = chapters.findIndex((chapter) => chapter.id === chapterId);
+    if (currentIndex === -1) return { kind: "chapter_not_found" as const };
 
-  const chapter = await prisma.chapter.findFirst({ where: { id: chapterId, bookId: book.id } });
-  if (!chapter) return { kind: "chapter_not_found" as const };
-  return { kind: "updated" as const, chapter };
+    const nextOrder = input.order ?? currentIndex;
+    if (nextOrder >= chapters.length) {
+      return { kind: "invalid_order" as const, maximum: Math.max(0, chapters.length - 1) };
+    }
+
+    const ordered = [...chapters];
+    const [moving] = ordered.splice(currentIndex, 1);
+    ordered.splice(nextOrder, 0, moving!);
+    const offset = Math.max(0, ...chapters.map((chapter) => chapter.order)) + chapters.length + 1;
+    await tx.chapter.updateMany({ where: { bookId: book.id }, data: { order: { increment: offset } } });
+
+    let updatedChapter = moving!;
+    for (let index = 0; index < ordered.length; index += 1) {
+      const chapter = ordered[index]!;
+      const data = chapter.id === chapterId
+        ? { order: index, ...(input.title === undefined ? {} : { title: input.title }), ...(input.text === undefined ? {} : { text: input.text }) }
+        : { order: index };
+      const updated = await tx.chapter.update({ where: { id: chapter.id }, data });
+      if (chapter.id === chapterId) updatedChapter = updated;
+    }
+    return { kind: "updated" as const, chapter: updatedChapter };
+  }, { isolationLevel: "Serializable" });
 }
 
 type CreateChapterResult =
