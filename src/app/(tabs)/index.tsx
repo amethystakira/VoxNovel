@@ -13,10 +13,12 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import { listBooks, type ApiBook } from '@/features/api/client';
+import { readRecentBookId } from '@/features/library/recent-book';
 
 export default function HomeScreen() {
   const router = useRouter();
   const [books, setBooks] = useState<ApiBook[]>([]);
+  const [recentBook, setRecentBook] = useState<ApiBook | null>(null);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -25,7 +27,9 @@ export default function HomeScreen() {
     setLoading(true);
     setError(null);
     try {
-      setBooks(await listBooks());
+      const [nextBooks, recentBookId] = await Promise.all([listBooks(), readRecentBookId()]);
+      setBooks(nextBooks);
+      setRecentBook(nextBooks.find((book) => book.id === recentBookId) ?? null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Unable to load your books.');
     } finally {
@@ -67,6 +71,14 @@ export default function HomeScreen() {
               <Text style={styles.welcomeTitle}>Your stories,{ '\n' }ready to speak.</Text>
               <Text style={styles.welcomeSubtitle}>Choose one narrator for each book, then generate and listen chapter by chapter.</Text>
             </View>
+
+            {recentBook ? (
+              <Pressable style={styles.continueCard} onPress={() => router.push({ pathname: '/book/[id]', params: { id: recentBook.id } })}>
+                <Text style={styles.continueEyebrow}>PICK UP WHERE YOU LEFT OFF</Text>
+                <Text style={styles.continueTitle} numberOfLines={1}>{recentBook.title}</Text>
+                <Text style={styles.continueAction}>Continue to book ›</Text>
+              </Pressable>
+            ) : null}
 
             <TextInput
               style={styles.search}
@@ -138,6 +150,10 @@ const styles = StyleSheet.create({
   welcome: { marginTop: 32 },
   welcomeTitle: { color: '#FFFFFF', fontSize: 31, fontWeight: '800', lineHeight: 38 },
   welcomeSubtitle: { color: '#A0A3AD', fontSize: 14, lineHeight: 21, marginTop: 10 },
+  continueCard: { backgroundColor: '#272434', borderColor: '#66558E', borderWidth: 1, borderRadius: 14, padding: 15, marginTop: 20 },
+  continueEyebrow: { color: '#C4B5FD', fontSize: 9, fontWeight: '800', letterSpacing: 1.1 },
+  continueTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '700', marginTop: 7 },
+  continueAction: { color: '#D4C8FF', fontSize: 12, fontWeight: '700', marginTop: 9 },
   search: { backgroundColor: '#22252D', color: '#FFFFFF', marginTop: 22, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 12, fontSize: 14 },
   sectionHeader: { marginTop: 27, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   sectionTitle: { color: '#FFFFFF', fontSize: 19, fontWeight: '700' },

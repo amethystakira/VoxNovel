@@ -28,6 +28,7 @@ import {
   type ApiBook,
   type ApiChapterSummary,
 } from '@/features/api/client';
+import { saveRecentBookId } from '@/features/library/recent-book';
 
 const ACTIVE_STATUSES = new Set(['PENDING', 'PROCESSING']);
 
@@ -72,8 +73,9 @@ export default function BookDetailsScreen() {
   }, [id]);
 
   useFocusEffect(useCallback(() => {
+    void saveRecentBookId(id);
     void loadBook();
-  }, [loadBook]));
+  }, [id, loadBook]));
 
   useEffect(() => {
     const pending = (book?.chapters ?? []).flatMap((chapter) => {
