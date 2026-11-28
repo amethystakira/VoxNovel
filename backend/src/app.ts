@@ -3,6 +3,7 @@ import cors from "cors";
 import bookRoutes from "./routes/book.routes.js";
 import chapterRoutes from "./routes/chapter.routes.js";
 import voiceRoutes from "./routes/voice.routes.js";
+import narratorRoutes from "./routes/narrator.routes.js";
 
 export const app = express();
 
@@ -19,6 +20,7 @@ app.get("/api/health", (_req, res) => {
 
 app.use("/api/books", bookRoutes);
 app.use("/api/books", chapterRoutes);
+app.use("/api/books", narratorRoutes);
 app.use("/api/voices", voiceRoutes);
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
