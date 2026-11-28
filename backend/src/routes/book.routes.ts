@@ -23,7 +23,7 @@ async function getDevelopmentUserId() {
   return user.id;
 }
 
-function parseBookInput(body: unknown): { data: BookInput } | { error: string } {
+function parseBookInput(body: unknown, partial = false): { data: BookInput } | { error: string } {
   if (!body || typeof body !== "object" || Array.isArray(body)) {
     return { error: "Request body must be a JSON object" };
   }
@@ -34,8 +34,11 @@ function parseBookInput(body: unknown): { data: BookInput } | { error: string } 
   if (unknownFields.length > 0) {
     return { error: `Unknown field${unknownFields.length > 1 ? "s" : ""}: ${unknownFields.join(", ")}` };
   }
-  if (typeof input.title !== "string") {
+  if (!partial && typeof input.title !== "string") {
     return { error: "title is required and must be a string" };
+  }
+  if (partial && Object.keys(input).length === 0) {
+    return { error: "At least one editable field is required" };
   }
 
   const data: BookInput = {};
@@ -124,6 +127,45 @@ router.post("/", async (req, res) => {
     return res.status(201).json({ success: true, data: book });
   } catch (error) {
     return handleFailure("create book", res)(error);
+  }
+});
+
+// PATCH /api/books/:bookId
+router.patch("/:bookId", async (req, res) => {
+  const parsed = parseBookInput(req.body, true);
+  if ("error" in parsed) return sendValidationError(res, parsed.error);
+  try {
+    const userId = await getDevelopmentUserId();
+    const result = await prisma.book.updateMany({
+      where: { id: req.params.bookId, userId },
+      data: parsed.data,
+    });
+    if (result.count === 0) {
+      return res.status(404).json({ success: false, message: "Book not found" });
+    }
+    const book = await prisma.book.findFirst({
+      where: { id: req.params.bookId, userId },
+      include: { chapters: { orderBy: { order: "asc" } } },
+    });
+    return res.status(200).json({ success: true, data: book });
+  } catch (error) {
+    return handleFailure("update book", res)(error);
+  }
+});
+
+// DELETE /api/books/:bookId
+router.delete("/:bookId", async (req, res) => {
+  try {
+    const userId = await getDevelopmentUserId();
+    const result = await prisma.book.deleteMany({
+      where: { id: req.params.bookId, userId },
+    });
+    if (result.count === 0) {
+      return res.status(404).json({ success: false, message: "Book not found" });
+    }
+    return res.status(200).json({ success: true, message: "Book deleted" });
+  } catch (error) {
+    return handleFailure("delete book", res)(error);
   }
 });
 
