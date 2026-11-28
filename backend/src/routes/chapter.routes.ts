@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { getDevelopmentUserId } from "../lib/development-user.js";
-import { createBookChapter, listBookChapters } from "../lib/chapter-service.js";
+import { createBookChapter, getBookChapter, listBookChapters } from "../lib/chapter-service.js";
 import { parseChapterCreateInput } from "../validation/chapter-input.js";
 
 const router = Router();
@@ -40,6 +40,23 @@ router.post("/:bookId/chapters", async (req, res) => {
   } catch (error) {
     console.error("Failed to create chapter:", error);
     return res.status(500).json({ success: false, message: "Failed to create chapter" });
+  }
+});
+
+router.get("/:bookId/chapters/:chapterId", async (req, res) => {
+  try {
+    const userId = await getDevelopmentUserId();
+    const result = await getBookChapter(req.params.bookId, userId, req.params.chapterId);
+    if (result.kind === "book_not_found") {
+      return res.status(404).json({ success: false, message: "Book not found" });
+    }
+    if (result.kind === "chapter_not_found") {
+      return res.status(404).json({ success: false, message: "Chapter not found" });
+    }
+    return res.status(200).json({ success: true, data: result.chapter });
+  } catch (error) {
+    console.error("Failed to fetch chapter:", error);
+    return res.status(500).json({ success: false, message: "Failed to fetch chapter" });
   }
 });
 
