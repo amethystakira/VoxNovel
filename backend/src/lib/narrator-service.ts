@@ -18,7 +18,23 @@ export async function setBookNarrator(bookId: string, userId: string, voiceId: s
   });
   const updated = await prisma.book.findUnique({
     where: { id: book.id },
-    include: { narratorVoice: true, chapters: { orderBy: { order: "asc" } } },
+    include: {
+      narratorVoice: true,
+      chapters: {
+        orderBy: { order: "asc" },
+        select: {
+          id: true,
+          title: true,
+          order: true,
+          createdAt: true,
+          jobs: {
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { id: true, status: true, progress: true, error: true, audioUrl: true, duration: true, createdAt: true },
+          },
+        },
+      },
+    },
   });
   if (!updated) return { kind: "book_not_found" as const };
   return { kind: "updated" as const, book: updated };
