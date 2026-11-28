@@ -79,9 +79,45 @@ test("chapter list and create endpoints return ordered chapter text", async () =
   ]);
   assert.deepEqual(list.data.map((chapter: { order: number }) => chapter.order), [0, 1, 2]);
 
+  const middleId = list.data[1].id as string;
+  const detail = await request(`${collectionPath}/${middleId}`);
+  assert.equal(detail.status, 200);
+  assert.equal((await detail.json()).data.text, "Middle text");
+
+  const update = await request(`${collectionPath}/${middleId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ title: "Updated Middle", text: "Updated text" }),
+  });
+  assert.equal(update.status, 200);
+  assert.equal((await update.json()).data.text, "Updated text");
+
+  const moveFirst = await request(`${collectionPath}/${lastChapterId(list.data)}`, {
+    method: "PATCH",
+    body: JSON.stringify({ order: 0 }),
+  });
+  assert.equal(moveFirst.status, 200);
+  const reordered = (await request(collectionPath)).json();
+  assert.deepEqual((await reordered).data.map((chapter: { title: string }) => chapter.title), [
+    "Last",
+    "First",
+    "Updated Middle",
+  ]);
+
+  const invalidUpdate = await request(`${collectionPath}/${middleId}`, {
+    method: "PATCH",
+    body: JSON.stringify({ text: "Must not be saved", order: 9 }),
+  });
+  assert.equal(invalidUpdate.status, 400);
+  const unchanged = await request(`${collectionPath}/${middleId}`);
+  assert.equal((await unchanged.json()).data.text, "Updated text");
+
   const invalidOrder = await request(collectionPath, {
     method: "POST",
     body: JSON.stringify({ title: "Out of range", text: "Body", order: 9 }),
   });
   assert.equal(invalidOrder.status, 400);
 });
+
+function lastChapterId(chapters: Array<{ title: string; id: string }>) {
+  return chapters.find((chapter) => chapter.title === "Last")!.id;
+}
