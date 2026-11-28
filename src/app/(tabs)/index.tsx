@@ -1,300 +1,164 @@
-
-import { useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useFocusEffect, useRouter } from 'expo-router';
 import {
-  ScrollView,
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  RefreshControl,
   StyleSheet,
   Text,
   TextInput,
   View,
-  Pressable,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-
-const books = [
-  {
-    id: '1',
-    title: 'The Silent Kingdom',
-    author: 'A. Morgan',
-    category: 'Fantasy',
-    color: '#35465C',
-  },
-  {
-    id: '2',
-    title: 'Beyond the Stars',
-    author: 'J. Anderson',
-    category: 'Science Fiction',
-    color: '#59466F',
-  },
-  {
-    id: '3',
-    title: 'The Last Promise',
-    author: 'R. Williams',
-    category: 'Mystery',
-    color: '#705044',
-  },
-];
+import { listBooks, type ApiBook } from '@/features/api/client';
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const [books, setBooks] = useState<ApiBook[]>([]);
   const [search, setSearch] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
-  const filteredBooks = books.filter((book) =>
-    book.title.toLowerCase().includes(search.toLowerCase())
-  );
+  const loadBooks = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      setBooks(await listBooks());
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load your books.');
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    void loadBooks();
+  }, [loadBooks]));
+
+  const filteredBooks = useMemo(() => {
+    const query = search.trim().toLowerCase();
+    if (!query) return books;
+    return books.filter((book) => `${book.title} ${book.author ?? ''}`.toLowerCase().includes(query));
+  }, [books, search]);
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar style="light" />
-
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.logo}>VoxNovel</Text>
-            <Text style={styles.tagline}>Stories that speak.</Text>
-          </View>
-
-          <View style={styles.profile}>
-            <Text style={styles.profileText}>A</Text>
-          </View>
-        </View>
-
-        {/* Welcome */}
-        <View style={styles.welcome}>
-          <Text style={styles.welcomeTitle}>
-            Your next story{'\n'}starts here.
-          </Text>
-          <Text style={styles.welcomeSubtitle}>
-            Discover stories brought to life by one expressive narrator.
-          </Text>
-        </View>
-
-        {/* Search */}
-        <TextInput
-          style={styles.search}
-          placeholder="Search your stories..."
-          placeholderTextColor="#858585"
-          value={search}
-          onChangeText={setSearch}
-        />
-
-        {/* Continue Listening */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Continue Listening</Text>
-
-          <View style={styles.continueCard}>
-            <View style={styles.bookCover}>
-              <Text style={styles.coverIcon}>V</Text>
-            </View>
-
-            <View style={styles.continueInfo}>
-              <Text style={styles.bookTitle}>The Silent Kingdom</Text>
-              <Text style={styles.bookAuthor}>A. Morgan</Text>
-              <Text style={styles.progressText}>Chapter 3 · 35% completed</Text>
-
-              <View style={styles.progressBar}>
-                <View style={styles.progressFill} />
+      <FlatList
+        data={filteredBooks}
+        keyExtractor={(book) => book.id}
+        contentContainerStyle={styles.listContent}
+        refreshControl={<RefreshControl refreshing={loading} onRefresh={() => void loadBooks()} tintColor="#C4B5FD" />}
+        ListHeaderComponent={(
+          <>
+            <View style={styles.header}>
+              <View>
+                <Text style={styles.logo}>VoxNovel</Text>
+                <Text style={styles.tagline}>Stories that speak.</Text>
               </View>
-
-              <Pressable style={styles.playButton}>
-                <Text style={styles.playButtonText}>Resume Listening</Text>
+              <Pressable style={styles.addButton} onPress={() => router.push('/book/new')}>
+                <Text style={styles.addButtonText}>＋ Add book</Text>
               </Pressable>
             </View>
-          </View>
-        </View>
 
-        {/* Library */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Your Library</Text>
-
-          {filteredBooks.map((book) => (
-            <View key={book.id} style={styles.bookRow}>
-              <View
-                style={[styles.smallCover, { backgroundColor: book.color }]}
-              >
-                <Text style={styles.smallCoverText}>V</Text>
-              </View>
-
-              <View style={styles.bookDetails}>
-                <Text style={styles.bookTitle}>{book.title}</Text>
-                <Text style={styles.bookAuthor}>{book.author}</Text>
-                <Text style={styles.category}>{book.category}</Text>
-              </View>
+            <View style={styles.welcome}>
+              <Text style={styles.welcomeTitle}>Your stories,{ '\n' }ready to speak.</Text>
+              <Text style={styles.welcomeSubtitle}>Choose one narrator for each book, then generate and listen chapter by chapter.</Text>
             </View>
-          ))}
 
-          {filteredBooks.length === 0 && (
-            <Text style={styles.emptyText}>No matching stories found.</Text>
-          )}
-        </View>
-      </ScrollView>
+            <TextInput
+              style={styles.search}
+              placeholder="Search your books..."
+              placeholderTextColor="#858585"
+              value={search}
+              onChangeText={setSearch}
+              returnKeyType="search"
+            />
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Your library</Text>
+              <Text style={styles.count}>{books.length} {books.length === 1 ? 'book' : 'books'}</Text>
+            </View>
+            {error ? (
+              <View style={styles.messageCard}>
+                <Text style={styles.errorText}>{error}</Text>
+                <Pressable onPress={() => void loadBooks()}><Text style={styles.retry}>Try again</Text></Pressable>
+              </View>
+            ) : null}
+            {loading && books.length === 0 ? <ActivityIndicator color="#C4B5FD" style={styles.spinner} /> : null}
+          </>
+        )}
+        ListEmptyComponent={!loading && !error ? (
+          <View style={styles.emptyState}>
+            <Text style={styles.emptyTitle}>{search ? 'No matching books' : 'Your library is ready'}</Text>
+            <Text style={styles.emptyText}>{search ? 'Try a different title or author.' : 'Add a book and start building your audiobook library.'}</Text>
+            {!search ? <Pressable style={styles.emptyButton} onPress={() => router.push('/book/new')}><Text style={styles.emptyButtonText}>Add your first book</Text></Pressable> : null}
+          </View>
+        ) : undefined}
+        renderItem={({ item }) => (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Open ${item.title}`}
+            style={styles.bookCard}
+            onPress={() => router.push({ pathname: '/book/[id]', params: { id: item.id } })}
+          >
+            <View style={[styles.cover, { backgroundColor: colorForBook(item.title) }]}>
+              <Text style={styles.coverInitial}>{item.title.charAt(0).toUpperCase()}</Text>
+              <Text style={styles.coverLabel}>VOXNOVEL</Text>
+            </View>
+            <View style={styles.bookDetails}>
+              <Text style={styles.bookTitle} numberOfLines={2}>{item.title}</Text>
+              <Text style={styles.author} numberOfLines={1}>{item.author || 'Unknown author'}</Text>
+              <Text style={styles.meta}>{item.chapters.length} {item.chapters.length === 1 ? 'chapter' : 'chapters'}</Text>
+              <Text style={styles.narrator} numberOfLines={1}>{item.narratorVoice ? `Narrated by ${item.narratorVoice.name}` : 'Choose a narrator to get started'}</Text>
+            </View>
+            <Text style={styles.chevron}>›</Text>
+          </Pressable>
+        )}
+      />
     </SafeAreaView>
   );
 }
 
+function colorForBook(title: string) {
+  const colors = ['#35465C', '#59466F', '#705044', '#527C72', '#765B83'];
+  const hash = Array.from(title).reduce((sum, character) => sum + character.charCodeAt(0), 0);
+  return colors[hash % colors.length];
+}
+
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#111318',
-  },
-  header: {
-    paddingHorizontal: 22,
-    paddingTop: 16,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  logo: {
-    color: '#FFFFFF',
-    fontSize: 25,
-    fontWeight: '800',
-  },
-  tagline: {
-    color: '#999DA8',
-    fontSize: 12,
-    marginTop: 3,
-  },
-  profile: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: '#C49A6C',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  profileText: {
-    color: '#171717',
-    fontSize: 18,
-    fontWeight: '700',
-  },
-  welcome: {
-    paddingHorizontal: 22,
-    marginTop: 38,
-  },
-  welcomeTitle: {
-    color: '#FFFFFF',
-    fontSize: 34,
-    fontWeight: '800',
-    lineHeight: 42,
-  },
-  welcomeSubtitle: {
-    color: '#A0A3AD',
-    fontSize: 14,
-    lineHeight: 21,
-    marginTop: 12,
-  },
-  search: {
-    backgroundColor: '#22252D',
-    color: '#FFFFFF',
-    marginHorizontal: 22,
-    marginTop: 25,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    borderRadius: 12,
-    fontSize: 14,
-  },
-  section: {
-    marginTop: 32,
-    paddingHorizontal: 22,
-  },
-  sectionTitle: {
-    color: '#FFFFFF',
-    fontSize: 19,
-    fontWeight: '700',
-    marginBottom: 17,
-  },
-  continueCard: {
-    backgroundColor: '#22252D',
-    borderRadius: 16,
-    padding: 16,
-    flexDirection: 'row',
-    gap: 15,
-  },
-  bookCover: {
-    width: 100,
-    height: 135,
-    borderRadius: 10,
-    backgroundColor: '#35465C',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  coverIcon: {
-    color: '#FFFFFF',
-    fontSize: 48,
-    fontWeight: '800',
-  },
-  continueInfo: {
-    flex: 1,
-    justifyContent: 'center',
-  },
-  bookTitle: {
-    color: '#FFFFFF',
-    fontSize: 15,
-    fontWeight: '700',
-  },
-  bookAuthor: {
-    color: '#A0A3AD',
-    fontSize: 12,
-    marginTop: 5,
-  },
-  progressText: {
-    color: '#C49A6C',
-    fontSize: 11,
-    marginTop: 13,
-  },
-  progressBar: {
-    height: 4,
-    backgroundColor: '#444750',
-    borderRadius: 4,
-    marginTop: 9,
-  },
-  progressFill: {
-    width: '35%',
-    height: 4,
-    backgroundColor: '#C49A6C',
-    borderRadius: 4,
-  },
-  playButton: {
-    backgroundColor: '#C49A6C',
-    paddingVertical: 9,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    alignSelf: 'flex-start',
-    marginTop: 14,
-  },
-  playButtonText: {
-    color: '#171717',
-    fontSize: 11,
-    fontWeight: '700',
-  },
-  bookRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginBottom: 17,
-    gap: 14,
-  },
-  smallCover: {
-    width: 62,
-    height: 78,
-    borderRadius: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  smallCoverText: {
-    color: '#FFFFFF',
-    fontSize: 27,
-    fontWeight: '800',
-  },
-  bookDetails: {
-    flex: 1,
-  },
-  category: {
-    color: '#C49A6C',
-    fontSize: 11,
-    marginTop: 7,
-  },
-  emptyText: {
-    color: '#999DA8',
-    fontSize: 13,
-  },
+  container: { flex: 1, backgroundColor: '#111318' },
+  listContent: { paddingHorizontal: 22, paddingBottom: 36 },
+  header: { paddingTop: 12, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  logo: { color: '#FFFFFF', fontSize: 25, fontWeight: '800' },
+  tagline: { color: '#999DA8', fontSize: 12, marginTop: 3 },
+  addButton: { backgroundColor: '#C4B5FD', paddingVertical: 11, paddingHorizontal: 15, borderRadius: 11 },
+  addButtonText: { color: '#171421', fontSize: 13, fontWeight: '800' },
+  welcome: { marginTop: 32 },
+  welcomeTitle: { color: '#FFFFFF', fontSize: 31, fontWeight: '800', lineHeight: 38 },
+  welcomeSubtitle: { color: '#A0A3AD', fontSize: 14, lineHeight: 21, marginTop: 10 },
+  search: { backgroundColor: '#22252D', color: '#FFFFFF', marginTop: 22, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 12, fontSize: 14 },
+  sectionHeader: { marginTop: 27, marginBottom: 14, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  sectionTitle: { color: '#FFFFFF', fontSize: 19, fontWeight: '700' },
+  count: { color: '#999DA8', fontSize: 12 },
+  bookCard: { backgroundColor: '#1D2028', borderRadius: 15, padding: 12, marginBottom: 13, borderWidth: 1, borderColor: '#2C2F38', flexDirection: 'row', alignItems: 'center', gap: 14 },
+  cover: { width: 72, height: 94, borderRadius: 9, justifyContent: 'center', alignItems: 'center' },
+  coverInitial: { color: '#FFFFFF', fontSize: 38, fontWeight: '800' },
+  coverLabel: { color: '#FFFFFF', fontSize: 6, fontWeight: '700', letterSpacing: 1.4, marginTop: 6 },
+  bookDetails: { flex: 1 },
+  bookTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '700' },
+  author: { color: '#A0A3AD', fontSize: 12, marginTop: 4 },
+  meta: { color: '#A78BFA', fontSize: 11, marginTop: 9 },
+  narrator: { color: '#9295A0', fontSize: 10, marginTop: 4 },
+  chevron: { color: '#8B8D97', fontSize: 25, marginHorizontal: 2 },
+  messageCard: { backgroundColor: '#34222A', padding: 14, borderRadius: 12, marginBottom: 12 },
+  errorText: { color: '#F7B4BF', fontSize: 13 },
+  retry: { color: '#D7C9FF', fontWeight: '700', marginTop: 9 },
+  spinner: { marginVertical: 30 },
+  emptyState: { paddingVertical: 30, alignItems: 'center' },
+  emptyTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '700' },
+  emptyText: { color: '#999DA8', fontSize: 13, textAlign: 'center', lineHeight: 20, marginTop: 7 },
+  emptyButton: { backgroundColor: '#C4B5FD', paddingVertical: 12, paddingHorizontal: 18, borderRadius: 10, marginTop: 16 },
+  emptyButtonText: { color: '#171421', fontSize: 13, fontWeight: '700' },
 });
