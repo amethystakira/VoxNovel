@@ -65,7 +65,7 @@ export default function HomeScreen() {
             Your next story{'\n'}starts here.
           </Text>
           <Text style={styles.welcomeSubtitle}>
-            Discover stories brought to life with multiple voices.
+            Discover stories brought to life by one expressive narrator.
           </Text>
         </View>
 
