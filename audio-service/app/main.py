@@ -51,49 +51,54 @@ def safe_filename(job_id: str) -> str:
 
 def result_events(request: GenerateRequest) -> Iterator[str]:
     pipeline = get_pipeline(request.language)
-    chunks = []
     total_chars = max(len(request.text), 1)
     processed_chars = 0
     word_segments = []
-    audio_offset = 0.0
-
-    for result in pipeline(request.text, voice=request.voiceKey):
-        audio = result.audio
-        if audio is None:
-            continue
-        import numpy as np
-
-        if hasattr(audio, "detach"):
-            audio = audio.detach().cpu().numpy()
-        else:
-            audio = np.asarray(audio)
-        chunks.append(audio)
-        chunk_duration = len(audio) / SAMPLE_RATE
-        tokens = getattr(result, "tokens", None) or []
-        for token in tokens:
-            start = getattr(token, "start_ts", None)
-            end = getattr(token, "end_ts", None)
-            word = getattr(token, "text", "").strip()
-            if word and start is not None and end is not None and end > start:
-                word_segments.append({
-                    "text": word,
-                    "startTime": round(audio_offset + float(start), 4),
-                    "endTime": round(audio_offset + float(end), 4),
-                })
-        audio_offset += chunk_duration
-        processed_chars += len(getattr(result, "graphemes", "") or "")
-        progress = min(90, 5 + int(85 * processed_chars / total_chars))
-        yield json.dumps({"type": "progress", "progress": progress}) + "\n"
-
-    if not chunks:
-        raise RuntimeError("Kokoro produced no audio for this chapter")
-
     filename = safe_filename(request.jobId)
     output_path = STORAGE_DIR / filename
     temporary_path = output_path.with_suffix(".tmp.wav")
-    sf.write(str(temporary_path), np.concatenate(chunks), SAMPLE_RATE, format="WAV", subtype="PCM_16")
-    temporary_path.replace(output_path)
-    duration = sum(len(chunk) for chunk in chunks) / SAMPLE_RATE
+    sample_count = 0
+    try:
+        import numpy as np
+
+        with sf.SoundFile(str(temporary_path), mode="w", samplerate=SAMPLE_RATE, channels=1, format="WAV", subtype="PCM_16") as output:
+            for result in pipeline(request.text, voice=request.voiceKey):
+                audio = result.audio
+                if audio is None:
+                    continue
+                if hasattr(audio, "detach"):
+                    audio = audio.detach().cpu().numpy()
+                else:
+                    audio = np.asarray(audio)
+                audio = np.asarray(audio).reshape(-1)
+                audio_offset = sample_count / SAMPLE_RATE
+                output.write(audio)
+                sample_count += len(audio)
+                tokens = getattr(result, "tokens", None) or []
+                for token in tokens:
+                    start = getattr(token, "start_ts", None)
+                    end = getattr(token, "end_ts", None)
+                    word = getattr(token, "text", "").strip()
+                    if word and start is not None and end is not None and end > start:
+                        word_segments.append({
+                            "text": word,
+                            "startTime": round(audio_offset + float(start), 4),
+                            "endTime": round(audio_offset + float(end), 4),
+                        })
+                processed_chars += len(getattr(result, "graphemes", "") or "")
+                progress = min(90, 5 + int(85 * processed_chars / total_chars))
+                yield json.dumps({"type": "progress", "progress": progress}) + "\n"
+
+        if sample_count == 0:
+            raise RuntimeError("Kokoro produced no audio for this chapter")
+        if not word_segments:
+            raise RuntimeError("Kokoro produced audio without word-level timestamps")
+        temporary_path.replace(output_path)
+    finally:
+        if temporary_path.exists():
+            temporary_path.unlink()
+
+    duration = sample_count / SAMPLE_RATE
     yield json.dumps({
         "type": "complete",
         "filename": filename,
