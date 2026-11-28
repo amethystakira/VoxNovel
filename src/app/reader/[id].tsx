@@ -1,9 +1,10 @@
 
-import { useEffect, useState } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
+  ActivityIndicator,
+  FlatList,
   Pressable,
-  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -15,41 +16,108 @@ import {
   useAudioPlayerStatus,
 } from 'expo-audio';
 
-import { books } from '@/features/library/books';
-import { sampleChapter } from '@/features/reader/sample-chapter';
-
-const AUDIO_SOURCE = require('../../../assets/audio/test-audio.mp3');
+import { getAudioJob, getBook, getChapter, resolveApiMediaUrl, type ApiAudioJob, type ApiBook, type ApiChapter } from '@/features/api/client';
+import { findSegmentAtTime, groupSegmentsIntoParagraphs, type ReaderParagraph } from '@/features/reader/audio-timeline';
+import type { ReaderSegment } from '@/features/reader/reader.types';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 export default function ReaderScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, chapterId } = useLocalSearchParams<{ id: string; chapterId?: string }>();
   const router = useRouter();
 
-  const player = useAudioPlayer(AUDIO_SOURCE, {
+  const player = useAudioPlayer(null, {
     updateInterval: 250,
   });
 
   const status = useAudioPlayerStatus(player);
 
   const [speed, setSpeed] = useState(1);
+  const listRef = useRef<FlatList<ReaderParagraph> | null>(null);
+  const [book, setBook] = useState<ApiBook | null>(null);
+  const [chapter, setChapter] = useState<ApiChapter | null>(null);
+  const [job, setJob] = useState<ApiAudioJob | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [segments, setSegments] = useState<ReaderSegment[]>([]);
+  const paragraphs = useMemo(() => groupSegmentsIntoParagraphs(segments), [segments]);
 
-  const book = books.find((item) => item.id === id);
-  const chapter = sampleChapter.bookId === id ? sampleChapter : null;
-  const segments = chapter?.segments ?? [];
-
-  const duration = status.duration || 0;
+  const duration = status.duration || job?.duration || 0;
   const currentTime = status.currentTime || 0;
 
-const currentSegment = segments.findIndex(
-  (segment) =>
-    currentTime >= segment.startTime &&
-    currentTime < segment.endTime
-);
+  const currentSegment = findSegmentAtTime(segments, currentTime);
+  const currentParagraph = paragraphs.findIndex(
+    (paragraph) => currentSegment >= paragraph.startIndex && currentSegment <= paragraph.endIndex,
+  );
 
-useEffect(() => {
-  player.setPlaybackRate(speed);
-}, [player, speed]);
+  useEffect(() => {
+    player.setPlaybackRate(speed);
+  }, [player, speed]);
+
+  useFocusEffect(useCallback(() => {
+    let active = true;
+    const loadReader = async () => {
+      player.pause();
+      setLoading(true);
+      setError(null);
+      try {
+        const nextBook = await getBook(id);
+        const requestedChapterId = chapterId ?? nextBook.chapters[0]?.id;
+        if (!requestedChapterId) {
+          if (active) {
+            setBook(nextBook);
+            setChapter(null);
+            setJob(null);
+            setAudioUrl(null);
+            setSegments([]);
+          }
+          return;
+        }
+        const nextChapter = await getChapter(id, requestedChapterId);
+        if (!active) return;
+        setBook(nextBook);
+        setChapter(nextChapter);
+        const recentJob = nextBook.chapters.find((item) => item.id === requestedChapterId)?.jobs?.[0];
+        if (recentJob?.status === 'COMPLETED') {
+          const metadata = await getAudioJob(id, requestedChapterId, recentJob.id);
+          if (!active) return;
+          setJob(metadata);
+          setAudioUrl(metadata.audioUrl);
+          setSegments((metadata.segments ?? []).map((segment) => ({
+            id: segment.id,
+            type: segment.type === 'DIALOGUE' ? 'dialogue' : 'narration',
+            text: segment.text,
+            ...(segment.speaker ? { speaker: segment.speaker } : {}),
+            startTime: segment.startTime,
+            endTime: segment.endTime,
+          })));
+        } else {
+          setJob(recentJob ?? null);
+          setAudioUrl(null);
+          setSegments([]);
+        }
+      } catch (cause) {
+        if (active) setError(cause instanceof Error ? cause.message : 'Could not load this chapter.');
+      } finally {
+        if (active) setLoading(false);
+      }
+    };
+    void loadReader();
+    return () => { active = false; player.pause(); };
+  }, [chapterId, id, player]));
+
+  useEffect(() => {
+    if (!audioUrl) return;
+    player.replace(resolveApiMediaUrl(audioUrl));
+    void player.seekTo(0);
+  }, [audioUrl, player]);
+
+  useEffect(() => {
+    if (status.playing && currentParagraph >= 0) {
+      listRef.current?.scrollToIndex({ index: currentParagraph, animated: true, viewPosition: 0.4 });
+    }
+  }, [currentParagraph, status.playing]);
 
   const formatTime = (seconds: number) => {
     const minutes = Math.floor(seconds / 60);
@@ -86,10 +154,18 @@ useEffect(() => {
     setSpeed(SPEEDS[nextIndex]);
   };
 
+  if (loading && !book) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ActivityIndicator color="#C4B5FD" style={styles.readerSpinner} />
+      </SafeAreaView>
+    );
+  }
+
   if (!book) {
     return (
       <SafeAreaView style={styles.container}>
-        <Text style={styles.errorText}>Book not found.</Text>
+        <Text style={styles.errorText}>{error ?? 'Book not found.'}</Text>
         <Pressable onPress={() => router.back()}>
           <Text style={styles.backText}>Go back</Text>
         </Pressable>
@@ -111,51 +187,74 @@ useEffect(() => {
 
       <View style={styles.bookHeader}>
         <Text style={styles.bookTitle}>{book.title}</Text>
-        <Text style={styles.bookAuthor}>by {book.author}</Text>
+        <Text style={styles.bookAuthor}>by {book.author || 'Unknown author'}</Text>
       </View>
 
-      {chapter ? (
+      {!audioUrl ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyText}>{chapter ? 'Narration is not ready yet.' : 'This book does not have any chapters yet.'}</Text>
+          {job?.status === 'PROCESSING' || job?.status === 'PENDING' ? (
+            <Text style={styles.emptyText}>Audio generation is {job.progress}% complete.</Text>
+          ) : job?.error ? <Text style={styles.errorText}>{job.error}</Text> : null}
+          {error ? <Text style={styles.errorText}>{error}</Text> : null}
+          <Pressable onPress={() => router.push({ pathname: '/book/[id]', params: { id } })} style={styles.generateLink}>
+            <Text style={styles.generateLinkText}>Manage chapters and narration</Text>
+          </Pressable>
+        </View>
+      ) : chapter ? (
         <>
-          <Text style={styles.chapterTitle}>
-            {chapter.title.toUpperCase()}
-          </Text>
-
-          <ScrollView
+          <FlatList
+            ref={listRef}
             style={styles.content}
             contentContainerStyle={styles.contentContainer}
             showsVerticalScrollIndicator={false}
-          >
-            {segments.map((segment, index) => (
-              <Pressable
-                key={segment.id}
-                onPress={() => jumpToSegment(index)}
-                style={[
-                  styles.segment,
-                  segment.type === 'dialogue' && styles.dialogueSegment,
-                  currentSegment === index && styles.activeSegment,
-                ]}
-              >
-                {segment.type === 'dialogue' && segment.speaker && (
-                  <Text style={styles.speaker}>{segment.speaker}</Text>
-                )}
-
-                <Text
+            data={paragraphs}
+            extraData={currentSegment}
+            keyExtractor={(item) => item.id}
+            ListHeaderComponent={
+              <Text style={styles.chapterTitle}>{chapter.title.toUpperCase()}</Text>
+            }
+            onScrollToIndexFailed={({ index }) => {
+              listRef.current?.scrollToOffset({ offset: index * 100, animated: false });
+            }}
+            renderItem={({ item }) => {
+              const isCurrentParagraph = currentSegment >= item.startIndex && currentSegment <= item.endIndex;
+              const segmentType = item.segments[0]?.type;
+              const isDialogue = segmentType === 'dialogue';
+              return (
+                <View
                   style={[
-                    styles.segmentText,
-                    segment.type === 'dialogue' && styles.dialogueText,
+                    styles.segment,
+                    isDialogue && styles.dialogueSegment,
+                    isCurrentParagraph && styles.activeSegment,
                   ]}
                 >
-                  {segment.text}
-                </Text>
-
-                {currentSegment === index && (
-                  <Text style={styles.playingLabel}>
-                    {status.playing ? 'NOW PLAYING' : 'CURRENT SEGMENT'}
+                  {isDialogue && item.segments[0]?.speaker && (
+                    <Text style={styles.speaker}>{item.segments[0].speaker}</Text>
+                  )}
+                  <Text style={[styles.segmentText, isDialogue && styles.dialogueText]}>
+                    {item.segments.map((segment, wordIndex) => {
+                      const index = item.startIndex + wordIndex;
+                      const nextWord = item.segments[wordIndex + 1]?.text;
+                      const needsSpace = nextWord !== undefined && !/^[,.;:!?%…)}\]]/.test(nextWord);
+                      return (
+                        <Text
+                          key={segment.id}
+                          onPress={() => jumpToSegment(index)}
+                          style={currentSegment === index ? styles.activeWord : undefined}
+                        >
+                          {segment.text}{needsSpace ? ' ' : ''}
+                        </Text>
+                      );
+                    })}
                   </Text>
-                )}
-              </Pressable>
-            ))}
-          </ScrollView>
+                  {isCurrentParagraph && (
+                    <Text style={styles.playingLabel}>{status.playing ? 'NOW PLAYING' : 'CURRENT SEGMENT'}</Text>
+                  )}
+                </View>
+              );
+            }}
+          />
 
           <View style={styles.playerContainer}>
             <View style={styles.playerTop}>
@@ -233,9 +332,7 @@ useEffect(() => {
         </>
       ) : (
         <View style={styles.emptyContainer}>
-          <Text style={styles.emptyText}>
-            No sample chapter is available for this book yet.
-          </Text>
+          <Text style={styles.emptyText}>No chapter is selected.</Text>
         </View>
       )}
     </SafeAreaView>
@@ -311,6 +408,11 @@ const styles = StyleSheet.create({
     backgroundColor: '#242033',
     borderLeftWidth: 3,
     borderLeftColor: '#B7A4F5',
+  },
+  activeWord: {
+    color: '#FFFFFF',
+    backgroundColor: '#68538E',
+    fontWeight: '700',
   },
   segmentText: {
     color: '#D5D6DC',
@@ -444,6 +546,21 @@ const styles = StyleSheet.create({
     color: '#9296A2',
     fontSize: 15,
     textAlign: 'center',
+  },
+  readerSpinner: {
+    flex: 1,
+  },
+  generateLink: {
+    backgroundColor: '#29243A',
+    paddingVertical: 12,
+    paddingHorizontal: 15,
+    borderRadius: 10,
+    marginTop: 14,
+  },
+  generateLinkText: {
+    color: '#D4C8FA',
+    fontSize: 12,
+    fontWeight: '700',
   },
   errorText: {
     color: '#F4F4F6',
