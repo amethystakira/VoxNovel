@@ -1,56 +1,83 @@
-# Welcome to your Expo app 👋
+# VoxNovel
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+VoxNovel is a mobile-first audiobook app. Books contain chapters, each book has one selected narrator, and the app can generate and play chapter audio with synchronized word highlighting.
 
-## Get started
+## Start the backend
 
-1. Install dependencies
+1. Start PostgreSQL and the local Kokoro speech service from the repository root:
 
-   ```bash
-   npm install
+   ```sh
+   docker compose up -d postgres audio-service
    ```
 
-2. Start the app
+2. In a second terminal, migrate the database and run the API:
 
-   ```bash
-   npx expo start
+   ```sh
+   cd backend
+   npx prisma migrate deploy
+   npm run dev
    ```
 
-In the output, you'll find options to open the app in a
+   The API listens on port `5050`. For local development it uses a development user and does not require login.
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+3. Check the services:
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+   ```sh
+   curl http://localhost:5050/api/health
+   curl http://localhost:8000/health
+   ```
 
-## Get a fresh project
+The first speech request downloads Kokoro model weights into a persistent Docker volume and can take longer than later requests. Generated WAV files are stored under `backend/storage/audio/` and ignored by Git.
 
-When you're ready, run:
+## Start the Expo app
 
-```bash
-npm run reset-project
+Copy `.env.example` to `.env` and set `EXPO_PUBLIC_API_URL` for the device running the app:
+
+| App target | API URL |
+| --- | --- |
+| iOS Simulator or web | `http://localhost:5050` |
+| Android emulator | `http://10.0.2.2:5050` |
+| Physical device | `http://<development-computer-LAN-address>:5050` |
+
+For a physical device, keep the phone and development computer on the same network. The API URL is bundled into the JavaScript app and is public configuration; do not put secrets in `EXPO_PUBLIC_` variables.
+
+Then start Expo from the repository root:
+
+```sh
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+## Mobile flows
 
-### Other setup steps
+- The home and library tabs fetch the backend book list and support pull to refresh.
+- Create, edit, and delete books and chapters from the app.
+- Choose one Kokoro narrator for a book.
+- Generate chapter narration, follow progress, and retry failed or outdated jobs.
+- Open a completed chapter to play its generated audio, seek by tapping words, and follow word-level highlighting.
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+When chapter text changes, its old audio and word timings are marked outdated and removed from the active chapter timeline.
 
-## Learn more
+## Verification
 
-To learn more about developing your project with Expo, look at the following resources:
+Backend integration tests use PostgreSQL:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```sh
+cd backend
+npm run build
+npm test
+```
 
-## Join the community
+Run the Python service unit tests in the built Docker image:
 
-Join our community of developers creating universal apps.
+```sh
+docker run --rm -v "$PWD/audio-service:/service" voxnovel-audio-service python -m unittest discover -s tests -v
+```
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+From the project root, check the mobile TypeScript and lint:
+
+```sh
+npx tsc --noEmit
+npx expo lint
+```
+
+For additional API documentation, see [backend/README.md](backend/README.md).
