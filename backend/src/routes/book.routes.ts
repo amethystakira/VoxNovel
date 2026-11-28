@@ -1,7 +1,16 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { prisma } from "../lib/prisma.js";
 
 const router = Router();
+const editableFields = ["title", "author", "description", "coverUrl", "language"] as const;
+type EditableField = (typeof editableFields)[number];
+type BookInput = {
+  title?: string;
+  author?: string | null;
+  description?: string | null;
+  coverUrl?: string | null;
+  language?: string;
+};
 
 async function getDevelopmentUserId() {
   const email = process.env.DEV_USER_EMAIL?.trim() || "dev@voxnovel.local";
@@ -12,6 +21,64 @@ async function getDevelopmentUserId() {
     select: { id: true },
   });
   return user.id;
+}
+
+function parseBookInput(body: unknown): { data: BookInput } | { error: string } {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    return { error: "Request body must be a JSON object" };
+  }
+  const input = body as Record<string, unknown>;
+  const unknownFields = Object.keys(input).filter(
+    (key) => !editableFields.includes(key as EditableField),
+  );
+  if (unknownFields.length > 0) {
+    return { error: `Unknown field${unknownFields.length > 1 ? "s" : ""}: ${unknownFields.join(", ")}` };
+  }
+  if (typeof input.title !== "string") {
+    return { error: "title is required and must be a string" };
+  }
+
+  const data: BookInput = {};
+  for (const field of editableFields) {
+    const value = input[field];
+    if (value === undefined) continue;
+    if (field === "title") {
+      if (typeof value !== "string" || value.trim().length === 0) {
+        return { error: "title must be a non-empty string" };
+      }
+      if (value.trim().length > 300) return { error: "title must be 300 characters or fewer" };
+      data.title = value.trim();
+      continue;
+    }
+    if (field === "language") {
+      if (typeof value !== "string") return { error: "language must be a string" };
+      if (value.length > 2_000) return { error: "language must be 2000 characters or fewer" };
+      data.language = value.trim();
+      continue;
+    }
+    if (value !== null && typeof value !== "string") {
+      return { error: `${field} must be a string or null` };
+    }
+    if (typeof value === "string") {
+      const maxLength = field === "description" ? 20_000 : 2_000;
+      if (value.length > maxLength) return { error: `${field} must be ${maxLength} characters or fewer` };
+      data[field] = value.trim();
+    } else {
+      data[field] = null;
+    }
+  }
+  return { data };
+}
+
+function handleFailure(action: string, res: Response) {
+  return (error: unknown) => {
+    console.error(`Failed to ${action}:`, error);
+    res.status(500).json({ success: false, message: `Failed to ${action}` });
+  };
+}
+
+function sendValidationError(res: Response, error: string) {
+  return res.status(400).json({ success: false, message: error });
 }
 
 // GET /api/books
@@ -25,8 +92,7 @@ router.get("/", async (_req, res) => {
     });
     res.status(200).json({ success: true, count: books.length, data: books });
   } catch (error) {
-    console.error("Failed to fetch books:", error);
-    res.status(500).json({ success: false, message: "Failed to fetch books" });
+    handleFailure("fetch books", res)(error);
   }
 });
 
@@ -41,8 +107,23 @@ router.get("/:bookId", async (req, res) => {
     if (!book) return res.status(404).json({ success: false, message: "Book not found" });
     return res.status(200).json({ success: true, data: book });
   } catch (error) {
-    console.error("Failed to fetch book:", error);
-    return res.status(500).json({ success: false, message: "Failed to fetch book" });
+    return handleFailure("fetch book", res)(error);
+  }
+});
+
+// POST /api/books
+router.post("/", async (req, res) => {
+  const parsed = parseBookInput(req.body);
+  if ("error" in parsed) return sendValidationError(res, parsed.error);
+  try {
+    const userId = await getDevelopmentUserId();
+    const book = await prisma.book.create({
+      data: { ...parsed.data, title: parsed.data.title!, userId },
+      include: { chapters: true },
+    });
+    return res.status(201).json({ success: true, data: book });
+  } catch (error) {
+    return handleFailure("create book", res)(error);
   }
 });
 
