@@ -84,10 +84,35 @@ test("narrator can be selected, retrieved, changed, and cleared for an owned boo
   const listed = await request("/api/books");
   assert.equal((await listed.json()).data[0].narratorVoice.id, voice.id);
 
+  const anotherVoice = voices.find((candidate) => candidate.voiceKey === "af_sarah");
+  assert.ok(anotherVoice);
+  const changed = await request(narratorPath, {
+    method: "PATCH",
+    body: JSON.stringify({ voiceId: anotherVoice.id }),
+  });
+  assert.equal((await changed.json()).data.narratorVoice.voiceKey, "af_sarah");
+
   const cleared = await request(narratorPath, {
     method: "PATCH",
     body: JSON.stringify({ voiceId: null }),
   });
   assert.equal(cleared.status, 200);
   assert.equal((await cleared.json()).data.narratorVoice, null);
+
+  const temporaryVoice = await prisma.voice.create({
+    data: {
+      name: "Temporary",
+      provider: "test",
+      voiceKey: `test-${randomUUID()}`,
+      language: "en-US",
+    },
+  });
+  const selectedTemporaryVoice = await request(narratorPath, {
+    method: "PATCH",
+    body: JSON.stringify({ voiceId: temporaryVoice.id }),
+  });
+  assert.equal(selectedTemporaryVoice.status, 200);
+  await prisma.voice.delete({ where: { id: temporaryVoice.id } });
+  const nulledByVoiceDelete = await request(detailPath);
+  assert.equal((await nulledByVoiceDelete.json()).data.narratorVoice, null);
 });
