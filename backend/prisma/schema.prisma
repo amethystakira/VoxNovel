@@ -48,6 +48,7 @@ model Book {
 model Chapter {
   id        String   @id @default(uuid())
   title     String
+  text      String
   order     Int
   createdAt DateTime @default(now())
 
