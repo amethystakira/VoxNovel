@@ -12,6 +12,7 @@ enum AudioJobStatus {
   PROCESSING
   COMPLETED
   FAILED
+  OUTDATED
 }
 
 enum SegmentType {
