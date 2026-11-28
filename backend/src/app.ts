@@ -4,6 +4,8 @@ import bookRoutes from "./routes/book.routes.js";
 import chapterRoutes from "./routes/chapter.routes.js";
 import voiceRoutes from "./routes/voice.routes.js";
 import narratorRoutes from "./routes/narrator.routes.js";
+import audioJobRoutes from "./routes/audio-job.routes.js";
+import path from "node:path";
 
 export const app = express();
 
@@ -18,10 +20,20 @@ app.get("/api/health", (_req, res) => {
   });
 });
 
+app.use("/media/audio", express.static(path.resolve(process.env.AUDIO_STORAGE_DIR ?? "./storage/audio"), {
+  fallthrough: false,
+  immutable: true,
+  maxAge: "1y",
+  setHeaders(res, filePath) {
+    if (!filePath.endsWith(".wav")) res.status(404);
+  },
+}));
+
 app.use("/api/books", bookRoutes);
 app.use("/api/books", chapterRoutes);
 app.use("/api/books", narratorRoutes);
 app.use("/api/voices", voiceRoutes);
+app.use("/api/books", audioJobRoutes);
 
 app.use((error: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (error instanceof SyntaxError && "body" in error) {
