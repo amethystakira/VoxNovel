@@ -81,7 +81,7 @@ router.get("/", async (_req, res) => {
     const books = await prisma.book.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
-      include: { chapters: { orderBy: { order: "asc" } } },
+      include: { narratorVoice: true, chapters: { orderBy: { order: "asc" } } },
     });
     res.status(200).json({ success: true, count: books.length, data: books });
   } catch (error) {
@@ -95,7 +95,7 @@ router.get("/:bookId", async (req, res) => {
     const userId = await getDevelopmentUserId();
     const book = await prisma.book.findFirst({
       where: { id: req.params.bookId, userId },
-      include: { chapters: { orderBy: { order: "asc" } } },
+      include: { narratorVoice: true, chapters: { orderBy: { order: "asc" } } },
     });
     if (!book) return res.status(404).json({ success: false, message: "Book not found" });
     return res.status(200).json({ success: true, data: book });
