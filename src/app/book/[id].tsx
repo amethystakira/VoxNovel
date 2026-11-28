@@ -109,18 +109,18 @@ export default function BookDetailsScreen() {
           </Text>
         </Pressable>
 
-        {/* Manage Characters */}
+        {/* Choose Narrator */}
         <Pressable
           style={styles.manageButton}
           onPress={() =>
             router.push({
-              pathname: '/characters/[id]',
+              pathname: '/narrator/[id]',
               params: { id: book.id },
             })
           }
         >
           <Text style={styles.manageButtonText}>
-            Manage Characters & Voices
+            Choose Narrator
           </Text>
         </Pressable>
       </ScrollView>
