@@ -159,6 +159,29 @@ test("chapter list and create endpoints return ordered chapter text", async () =
     })).status,
     404,
   );
+  assert.equal(
+    (await request(`/api/books/${otherBookId}/chapters/${otherChapterId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: "No access" }),
+    })).status,
+    404,
+  );
+  assert.equal(
+    (await request(`/api/books/${otherBookId}/chapters/${otherChapterId}`, { method: "DELETE" })).status,
+    404,
+  );
+  assert.equal((await request(`${collectionPath}/missing-chapter`)).status, 404);
+  assert.equal(
+    (await request(`${collectionPath}/missing-chapter`, {
+      method: "PATCH",
+      body: JSON.stringify({ title: "Does not exist" }),
+    })).status,
+    404,
+  );
+  assert.equal(
+    (await request(`${collectionPath}/missing-chapter`, { method: "DELETE" })).status,
+    404,
+  );
 });
 
 function lastChapterId(chapters: Array<{ title: string; id: string }>) {
