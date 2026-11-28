@@ -55,6 +55,8 @@ Each book can have one selected narrator. A book may remain without a narrator u
 
 Book list and detail responses include `narratorVoice` (`null` when unset). Voice assignment accepts only a catalog voice and an owned book. Invalid input returns `400`; an unknown or unowned book/voice returns `404`. The catalog migration currently seeds Adam (`am_adam`), Michael (`am_michael`), Sarah (`af_sarah`), and Emma (`bf_emma`).
 
+Provider identifiers are taken from the [Kokoro model's voice catalog](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md). Keep `provider` and `voiceKey` aligned with that catalog when adding or updating a seed.
+
 ```sh
 curl http://localhost:5050/api/voices
 curl -X PATCH http://localhost:5050/api/books/<book-id>/narrator \
