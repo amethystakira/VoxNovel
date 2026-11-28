@@ -97,3 +97,33 @@ curl -X POST http://localhost:5050/api/books/<book-id>/chapters \
   -H 'content-type: application/json' \
   -d '{"title":"Chapter One","text":"The story begins..."}'
 ```
+
+## Local Kokoro audio generation
+
+Audio generation uses the local Kokoro Python service; it does not send chapter text to a hosted TTS provider. The service is pinned to Kokoro 0.9.4 and runs in Python 3.11 because that Kokoro release requires Python 3.10 or newer. On first generation Kokoro downloads its model weights into the container cache. Generation is CPU-based and long chapters may take several minutes.
+
+Start the database and audio service from the repository root:
+
+```sh
+docker compose up -d postgres audio-service
+```
+
+Set these optional values in `backend/.env` when the defaults do not fit the development setup:
+
+```dotenv
+AUDIO_SERVICE_URL=http://127.0.0.1:8000
+AUDIO_STORAGE_DIR=./storage/audio
+PUBLIC_API_URL=http://localhost:5050
+```
+
+Then start the API as usual. The backend worker polls persisted pending jobs and resumes jobs that were left processing when it restarts. Select a narrator before queueing a chapter:
+
+```sh
+curl -X POST http://localhost:5050/api/books/<book-id>/chapters/<chapter-id>/audio-jobs
+curl http://localhost:5050/api/books/<book-id>/chapters/<chapter-id>/audio-jobs
+curl http://localhost:5050/api/books/<book-id>/chapters/<chapter-id>/audio-jobs/<job-id>
+```
+
+Queueing returns `202` with a `PENDING` job. A second request for the same active chapter returns `409` and the existing job. Poll the job endpoint for `progress`, `status`, and `error`; completed job metadata includes `audioUrl`, `duration`, and ordered timestamped word segments. Generated WAV files are kept in `backend/storage/audio` and served under `/media/audio`. The storage directory is ignored by Git and must be backed up or moved to durable object storage before deployment. A failed generation can be retried by submitting a new job after the failed job is recorded.
+
+The seed voice catalog currently provides the English Kokoro voices `am_adam`, `am_michael`, `af_sarah` (US) and `bf_emma` (UK). The Python service emits progress and timing metadata as newline-delimited JSON while generating and writes mono 24 kHz WAV output.
