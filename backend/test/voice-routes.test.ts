@@ -31,4 +31,17 @@ test("voice catalog returns the seeded Kokoro provider voices", async () => {
     ["bf_emma", "am_adam", "am_michael", "af_sarah"],
   );
   assert.ok(result.data.every((voice: { provider: string }) => voice.provider === "kokoro"));
+
+  await assert.rejects(
+    prisma.voice.create({
+      data: {
+        name: "Duplicate Michael",
+        provider: "kokoro",
+        voiceKey: "am_michael",
+        language: "en-US",
+      },
+    }),
+    (error: unknown) =>
+      error !== null && typeof error === "object" && "code" in error && error.code === "P2002",
+  );
 });
