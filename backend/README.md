@@ -53,3 +53,27 @@ npm test
 ```
 
 The integration test uses the configured PostgreSQL database and removes its temporary development user afterward.
+
+## Chapters
+
+Chapters belong to a book and are available only when the configured development user owns that book. The chapter endpoints are:
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| `GET` | `/api/books/:bookId/chapters` | List chapters in ascending order |
+| `POST` | `/api/books/:bookId/chapters` | Create a chapter with required `title` and `text` |
+| `GET` | `/api/books/:bookId/chapters/:chapterId` | Get one chapter belonging to the book |
+| `PATCH` | `/api/books/:bookId/chapters/:chapterId` | Update `title`, `text`, and/or `order` |
+| `DELETE` | `/api/books/:bookId/chapters/:chapterId` | Delete the chapter and compact remaining order values |
+
+Orders are zero-based. Omitting `order` on create appends the chapter; specifying it inserts at that position. Updating `order` moves the chapter. The API keeps the sequence contiguous when inserting, moving, and deleting chapters. An invalid position returns `400`; a missing or unowned book or chapter returns `404`. Deleting a chapter cascades to its audio jobs and segments.
+
+Titles must be non-empty and at most 300 characters. Text must be non-empty and at most 900,000 characters; the overall JSON request body limit is 1 MB. Empty PATCH requests and unknown fields return `400`. Existing chapters receive empty text when the migration is applied, because the previous schema did not store chapter content.
+
+Example:
+
+```sh
+curl -X POST http://localhost:5050/api/books/<book-id>/chapters \
+  -H 'content-type: application/json' \
+  -d '{"title":"Chapter One","text":"The story begins..."}'
+```
