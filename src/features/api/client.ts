@@ -34,6 +34,8 @@ export type ApiAudioSegment = {
   order: number;
 };
 
+export type NarrationStyle = 'NATURAL' | 'STORYTELLING' | 'LIVELY';
+
 export type ApiChapter = ApiChapterSummary & {
   text: string;
   bookId: string;
@@ -53,6 +55,7 @@ export type ApiBook = {
 export type ApiAudioJob = {
   id: string;
   status: 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED' | 'OUTDATED';
+  narrationStyle: NarrationStyle;
   progress: number;
   error: string | null;
   audioUrl: string | null;
@@ -181,8 +184,11 @@ export const deleteChapter = (bookId: string, chapterId: string) =>
 export const listVoices = () => request<ApiVoice[]>('/api/voices');
 export const selectNarrator = (bookId: string, voiceId: string) =>
   request<ApiBook>(`/api/books/${encodeURIComponent(bookId)}/narrator`, json('PATCH', { voiceId }));
-export const createAudioJob = (bookId: string, chapterId: string) =>
-  request<ApiAudioJob>(`/api/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(chapterId)}/audio-jobs`, json('POST'));
+export const createAudioJob = (bookId: string, chapterId: string, narrationStyle: NarrationStyle = 'NATURAL') =>
+  request<ApiAudioJob>(
+    `/api/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(chapterId)}/audio-jobs`,
+    json('POST', { narrationStyle }),
+  );
 export const getAudioJob = (bookId: string, chapterId: string, jobId: string) =>
   request<ApiAudioJob>(`/api/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(chapterId)}/audio-jobs/${encodeURIComponent(jobId)}`);
 export const listAudioJobs = (bookId: string, chapterId: string) =>

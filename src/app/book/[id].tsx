@@ -27,10 +27,16 @@ import {
   type ApiAudioJob,
   type ApiBook,
   type ApiChapterSummary,
+  type NarrationStyle,
 } from '@/features/api/client';
 import { saveRecentBookId } from '@/features/library/recent-book';
 
 const ACTIVE_STATUSES = new Set(['PENDING', 'PROCESSING']);
+const NARRATION_STYLES: { value: NarrationStyle; label: string; detail: string }[] = [
+  { value: 'NATURAL', label: 'Natural', detail: 'Balanced pace' },
+  { value: 'STORYTELLING', label: 'Storytelling', detail: 'Slower, longer pauses' },
+  { value: 'LIVELY', label: 'Lively', detail: 'Brisk, shorter pauses' },
+];
 
 export default function BookDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -42,6 +48,7 @@ export default function BookDetailsScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Record<string, ApiAudioJob>>({});
+  const [narrationStyle, setNarrationStyle] = useState<NarrationStyle>('NATURAL');
   const [chapterTitle, setChapterTitle] = useState('');
   const [chapterText, setChapterText] = useState('');
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
@@ -220,7 +227,7 @@ export default function BookDetailsScreen() {
     }
     setError(null);
     try {
-      const job = await createAudioJob(id, chapter.id);
+      const job = await createAudioJob(id, chapter.id, narrationStyle);
       setJobs((previous) => ({ ...previous, [chapter.id]: job }));
     } catch (cause) {
       const latest = await getBook(id).catch(() => null);
@@ -253,6 +260,28 @@ export default function BookDetailsScreen() {
               <Text style={styles.narratorDetail}>{book.narratorVoice ? `${book.narratorVoice.language} · ${book.narratorVoice.voiceKey}` : 'Select a voice before generating audio.'}</Text>
             </View>
             <Pressable style={styles.smallButton} onPress={() => router.push({ pathname: '/narrator/[id]', params: { id } })}><Text style={styles.smallButtonText}>Change</Text></Pressable>
+          </View>
+
+          <View style={styles.deliveryCard}>
+            <Text style={styles.eyebrow}>NARRATION DELIVERY</Text>
+            <Text style={styles.deliveryHint}>Applies to new audio. Playback speed is controlled in the reader.</Text>
+            <View style={styles.deliveryOptions}>
+              {NARRATION_STYLES.map((option) => {
+                const selected = narrationStyle === option.value;
+                return (
+                  <Pressable
+                    key={option.value}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected }}
+                    onPress={() => setNarrationStyle(option.value)}
+                    style={[styles.deliveryOption, selected && styles.selectedDeliveryOption]}
+                  >
+                    <Text style={[styles.deliveryName, selected && styles.selectedDeliveryName]}>{option.label}</Text>
+                    <Text style={styles.deliveryDetail}>{option.detail}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
           </View>
 
           <View style={styles.actionsRow}>
@@ -350,11 +379,12 @@ export default function BookDetailsScreen() {
 }
 
 function statusLabel(job: ApiAudioJob) {
-  if (job.status === 'PENDING') return 'Waiting for narration service';
-  if (job.status === 'PROCESSING') return `Generating audio · ${job.progress}%`;
-  if (job.status === 'COMPLETED') return `${job.duration?.toFixed(1) ?? 'Ready'} seconds · narration ready`;
-  if (job.status === 'OUTDATED') return 'Chapter text changed · regenerate audio';
-  return 'Generation failed · retry available';
+  const style = NARRATION_STYLES.find((option) => option.value === job.narrationStyle)?.label ?? 'Natural';
+  if (job.status === 'PENDING') return `${style} · waiting for narration service`;
+  if (job.status === 'PROCESSING') return `${style} · generating audio · ${job.progress}%`;
+  if (job.status === 'COMPLETED') return `${style} · ${job.duration?.toFixed(1) ?? 'Ready'} seconds · narration ready`;
+  if (job.status === 'OUTDATED') return `${style} · chapter text changed · regenerate audio`;
+  return `${style} · generation failed · retry available`;
 }
 
 const styles = StyleSheet.create({
@@ -374,6 +404,14 @@ const styles = StyleSheet.create({
   eyebrow: { color: '#9295A0', fontSize: 9, fontWeight: '700', letterSpacing: 1.2 },
   narratorName: { color: '#F4F4F5', fontSize: 16, fontWeight: '700', marginTop: 5 },
   narratorDetail: { color: '#A7A9B2', fontSize: 11, marginTop: 4 },
+  deliveryCard: { backgroundColor: '#1A1C23', borderColor: '#343744', borderWidth: 1, borderRadius: 14, padding: 14, marginTop: 10 },
+  deliveryHint: { color: '#9295A0', fontSize: 10, lineHeight: 15, marginTop: 5 },
+  deliveryOptions: { flexDirection: 'row', gap: 7, marginTop: 12 },
+  deliveryOption: { flex: 1, minHeight: 54, borderRadius: 10, borderWidth: 1, borderColor: '#343744', backgroundColor: '#22252D', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 4 },
+  selectedDeliveryOption: { borderColor: '#C4B5FD', backgroundColor: '#302A40' },
+  deliveryName: { color: '#C6C7CE', fontSize: 11, fontWeight: '800' },
+  selectedDeliveryName: { color: '#E3D9FF' },
+  deliveryDetail: { color: '#9295A0', fontSize: 8, textAlign: 'center', marginTop: 3 },
   actionsRow: { flexDirection: 'row', gap: 10, marginTop: 12 },
   outlineButton: { backgroundColor: '#1D2028', borderWidth: 1, borderColor: '#343744', borderRadius: 10, paddingVertical: 10, paddingHorizontal: 13 },
   outlineButtonText: { color: '#D8D1F4', fontSize: 11, fontWeight: '700' },
