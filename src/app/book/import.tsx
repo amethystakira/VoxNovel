@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -24,6 +25,8 @@ export default function ImportBookScreen() {
   const uploadController = useRef<AbortController | null>(null);
   const [preview, setPreview] = useState<ApiBookImportPreview | null>(null);
   const [fileName, setFileName] = useState('');
+  const [bookTitle, setBookTitle] = useState('');
+  const [author, setAuthor] = useState('');
   const [uploadProgress, setUploadProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -51,6 +54,8 @@ export default function ImportBookScreen() {
       uploadController.current = controller;
       const nextPreview = await previewBookImport(asset, setUploadProgress, controller.signal);
       setPreview(nextPreview);
+      setBookTitle(nextPreview.title);
+      setAuthor(nextPreview.author ?? '');
     } catch (cause) {
       setPreview(null);
       if (!(cause instanceof Error && cause.name === 'AbortError')) {
@@ -64,10 +69,14 @@ export default function ImportBookScreen() {
 
   const importBook = async () => {
     if (!preview || importing) return;
+    if (!bookTitle.trim()) {
+      setError('Add a title before importing this book.');
+      return;
+    }
     setImporting(true);
     setError(null);
     try {
-      const book = await importBookFromPreview(preview.token);
+      const book = await importBookFromPreview({ token: preview.token, title: bookTitle, author: author.trim() || null });
       router.replace({ pathname: '/book/[id]', params: { id: book.id } });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not add this book to your library.');
@@ -102,8 +111,10 @@ export default function ImportBookScreen() {
         {preview ? (
           <View style={styles.previewCard}>
             <Text style={styles.previewEyebrow}>IMPORT PREVIEW</Text>
-            <Text style={styles.bookTitle}>{preview.title}</Text>
-            <Text style={styles.author}>{preview.author || 'Author not listed'}</Text>
+            <Text style={styles.fieldLabel}>BOOK TITLE</Text>
+            <TextInput style={styles.metadataInput} value={bookTitle} onChangeText={setBookTitle} maxLength={300} accessibilityLabel="Imported book title" />
+            <Text style={styles.fieldLabel}>AUTHOR</Text>
+            <TextInput style={styles.metadataInput} value={author} onChangeText={setAuthor} placeholder="Author not listed" placeholderTextColor="#777B86" maxLength={2000} accessibilityLabel="Imported book author" />
             <Text style={styles.chapterCount}>{preview.chapters.length} {preview.chapters.length === 1 ? 'chapter' : 'chapters'}</Text>
             {preview.chapters.map((chapter, index) => (
               <View key={`${index}-${chapter.title}`} style={styles.chapter}>
@@ -148,8 +159,8 @@ const styles = StyleSheet.create({
   cancelUpload: { color: '#D7C9FF', fontSize: 13, fontWeight: '700', textAlign: 'center', paddingVertical: 5 },
   previewCard: { backgroundColor: '#1D2028', borderColor: '#34313F', borderWidth: 1, borderRadius: 18, padding: 18, marginTop: 22 },
   previewEyebrow: { color: '#A78BFA', fontSize: 10, fontWeight: '800', letterSpacing: 1.5 },
-  bookTitle: { color: '#F4F4F5', fontSize: 22, fontWeight: '800', marginTop: 8 },
-  author: { color: '#A7A9B2', fontSize: 14, marginTop: 4 },
+  fieldLabel: { color: '#9295A0', fontSize: 10, fontWeight: '700', letterSpacing: 1.2, marginTop: 16, marginBottom: 6 },
+  metadataInput: { backgroundColor: '#15171D', color: '#F4F4F5', borderColor: '#3C3947', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15 },
   chapterCount: { color: '#C4B5FD', fontSize: 12, fontWeight: '700', marginTop: 18, marginBottom: 6 },
   chapter: { borderTopColor: '#34313F', borderTopWidth: 1, paddingVertical: 12 },
   chapterTitle: { color: '#E8E6EE', fontSize: 14, fontWeight: '700' },

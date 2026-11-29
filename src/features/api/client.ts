@@ -164,9 +164,9 @@ export async function previewBookImport(
   return parseImportResponse<ApiBookImportPreview>(result.status, result.body);
 }
 
-export const importBookFromPreview = (token: string) =>
+export const importBookFromPreview = (input: { token: string; title: string; author: string | null }) =>
   request<{ id: string; title: string; author: string | null; chapterCount: number }>(
-    '/api/books/import', json('POST', { token }),
+    '/api/books/import', json('POST', input),
   );
 
 export const getChapter = (bookId: string, chapterId: string) =>
