@@ -56,6 +56,18 @@ test("rejects EPUB chapter paths that escape the archive package", () => {
   assert.throws(() => parseImportedBook(unsafeEpub, "unsafe.epub"), /invalid chapter path/);
 });
 
+test("removes EPUB navigation and non-reading markup from narration text", () => {
+  const epub = Buffer.from(zipSync({
+    "META-INF/container.xml": strToU8('<container><rootfiles><rootfile full-path="book.opf"/></rootfiles></container>'),
+    "book.opf": strToU8('<package><metadata><dc:title>Clean Reading</dc:title></metadata><manifest><item id="chapter" href="chapter.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>'),
+    "chapter.xhtml": strToU8('<html><body><nav>Contents only</nav><script>not narration</script><style>.hidden {}</style><svg>decorative art</svg><h1>Chapter One</h1><p>The actual story.</p></body></html>'),
+  }));
+  const result = parseImportedBook(epub, "clean.epub");
+  assert.equal(result.chapters[0]?.title, "Chapter One");
+  assert.match(result.chapters[0]!.text, /The actual story/);
+  assert.doesNotMatch(result.chapters[0]!.text, /Contents only|not narration|decorative art/);
+});
+
 test("rejects empty, invalid-encoding, and unsupported book files clearly", () => {
   assert.throws(() => parseImportedBook(Buffer.alloc(0), "empty.txt"), BookImportError);
   assert.throws(() => parseImportedBook(Buffer.from([0xff, 0xfe]), "bad.txt"), BookImportError);
