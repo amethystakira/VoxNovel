@@ -64,7 +64,7 @@ test("book file import previews first, then atomically creates ordered chapters"
   const duplicateCommit = await fetch(`${baseUrl}/api/books/import`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token: preview.token }),
+    body: JSON.stringify({ token: preview.token, title: "Edited title", author: "A. Writer" }),
   });
   assert.equal(duplicateCommit.status, 410);
 });
@@ -74,5 +74,5 @@ test("book import rejects an unsupported file type", async () => {
   form.append("file", new Blob(["not a book format"]), "sample.pdf");
   const response = await fetch(`${baseUrl}/api/books/import/preview`, { method: "POST", body: form });
   assert.equal(response.status, 400);
-  assert.match((await response.json()).message, /\.txt or \.epub/);
+  assert.match((await response.json()).message, /plain text.*EPUB/);
 });
