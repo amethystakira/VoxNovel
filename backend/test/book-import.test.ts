@@ -31,6 +31,14 @@ test("uses form feeds to preserve explicit text-file chapter breaks", () => {
   ]);
 });
 
+test("splits overlong text into narration-safe chapters without dropping content", () => {
+  const longText = `${"word ".repeat(180_001).trim()}\n\nA final paragraph.`;
+  const result = parseImportedBook(Buffer.from(longText), "long-story.txt");
+  assert.ok(result.chapters.length > 1);
+  assert.ok(result.chapters.every((chapter) => chapter.text.length <= 900_000));
+  assert.ok(result.chapters.at(-1)?.text.includes("A final paragraph."));
+});
+
 test("imports EPUB metadata and follows the declared spine order", () => {
   const result = parseImportedBook(makeEpub(), "fallback.epub");
   assert.equal(result.title, "Harbor Lights");
