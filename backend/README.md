@@ -129,8 +129,12 @@ PUBLIC_API_URL=http://localhost:5050
 
 Then start the API as usual. The backend worker polls persisted pending jobs and resumes jobs that were left processing when it restarts. Select a narrator before queueing a chapter:
 
+Audio job creation accepts an optional `narrationStyle`: `NATURAL` (default), `STORYTELLING` (slower with longer pauses), or `LIVELY` (brisker with shorter pauses). The chosen style is persisted on the job and returned by job metadata. Presets affect generated pace and silence between sentences and paragraphs; playback speed remains a reader-only setting.
+
 ```sh
-curl -X POST http://localhost:5050/api/books/<book-id>/chapters/<chapter-id>/audio-jobs
+curl -X POST http://localhost:5050/api/books/<book-id>/chapters/<chapter-id>/audio-jobs \
+  -H 'content-type: application/json' \
+  -d '{"narrationStyle":"STORYTELLING"}'
 curl http://localhost:5050/api/books/<book-id>/chapters/<chapter-id>/audio-jobs
 curl http://localhost:5050/api/books/<book-id>/chapters/<chapter-id>/audio-jobs/<job-id>
 ```
