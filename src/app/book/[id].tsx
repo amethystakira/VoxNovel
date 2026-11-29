@@ -30,7 +30,7 @@ import {
   type NarrationStyle,
 } from '@/features/api/client';
 import { saveRecentBookId } from '@/features/library/recent-book';
-import { NARRATION_STYLE_OPTIONS, readNarrationStyle, saveNarrationStyle } from '@/features/library/narration-style';
+import { getNarrationStyleLabel, NARRATION_STYLE_OPTIONS, readNarrationStyle, saveNarrationStyle } from '@/features/library/narration-style';
 
 const ACTIVE_STATUSES = new Set(['PENDING', 'PROCESSING']);
 
@@ -392,7 +392,7 @@ export default function BookDetailsScreen() {
 }
 
 function statusLabel(job: ApiAudioJob) {
-  const style = NARRATION_STYLE_OPTIONS.find((option) => option.value === job.narrationStyle)?.label ?? 'Natural';
+  const style = getNarrationStyleLabel(job.narrationStyle);
   if (job.status === 'PENDING') return `${style} · waiting for narration service`;
   if (job.status === 'PROCESSING') return `${style} · generating audio · ${job.progress}%`;
   if (job.status === 'COMPLETED') return `${style} · ${job.duration?.toFixed(1) ?? 'Ready'} seconds · narration ready`;

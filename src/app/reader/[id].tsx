@@ -19,6 +19,7 @@ import {
 import { getAudioJob, getBook, getChapter, resolveApiMediaUrl, type ApiAudioJob, type ApiBook, type ApiChapter } from '@/features/api/client';
 import { findSegmentAtTime, groupSegmentsIntoParagraphs, type ReaderParagraph } from '@/features/reader/audio-timeline';
 import type { ReaderSegment } from '@/features/reader/reader.types';
+import { getNarrationStyleLabel } from '@/features/library/narration-style';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
@@ -260,7 +261,7 @@ export default function ReaderScreen() {
             <View style={styles.playerTop}>
               <View>
                 <Text style={styles.playerLabel}>
-                  NOW PLAYING · {job?.narrationStyle === 'STORYTELLING' ? 'STORYTELLING' : job?.narrationStyle === 'LIVELY' ? 'LIVELY' : 'NATURAL'}
+                  NOW PLAYING · {getNarrationStyleLabel(job?.narrationStyle).toUpperCase()}
                 </Text>
                 <Text style={styles.playerTitle}>
                   {segments[currentSegment]?.speaker ??

@@ -10,6 +10,10 @@ export const NARRATION_STYLE_OPTIONS: { value: NarrationStyle; label: string; de
   { value: 'LIVELY', label: 'Lively', detail: 'Brisk, shorter pauses' },
 ];
 
+export function getNarrationStyleLabel(style: NarrationStyle | undefined) {
+  return NARRATION_STYLE_OPTIONS.find((option) => option.value === style)?.label ?? 'Natural';
+}
+
 export async function readNarrationStyle(bookId: string): Promise<NarrationStyle> {
   try {
     const serialized = await AsyncStorage.getItem(narrationStyleKey(bookId));
