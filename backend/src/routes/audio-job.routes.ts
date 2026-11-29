@@ -5,18 +5,16 @@ import {
   getAudioJobMetadata,
   getChapterAudioJobs,
 } from "../lib/audio-job-service.js";
-import { isNarrationStyle } from "../lib/narration-style.js";
+import { parseAudioJobInput } from "../validation/audio-job-input.js";
 
 const router = Router();
 
 router.post("/:bookId/chapters/:chapterId/audio-jobs", async (req, res) => {
-  const requestedStyle = req.body?.narrationStyle ?? "NATURAL";
-  if (!isNarrationStyle(requestedStyle)) {
-    return res.status(400).json({ success: false, message: "Choose a supported narration delivery style." });
-  }
+  const parsed = parseAudioJobInput(req.body);
+  if ("error" in parsed) return res.status(400).json({ success: false, message: parsed.error });
   try {
     const userId = await getDevelopmentUserId();
-    const result = await createChapterAudioJob(req.params.bookId, req.params.chapterId, userId, requestedStyle);
+    const result = await createChapterAudioJob(req.params.bookId, req.params.chapterId, userId, parsed.narrationStyle);
     if (result.kind === "book_not_found") return res.status(404).json({ success: false, message: "Book not found" });
     if (result.kind === "chapter_not_found") return res.status(404).json({ success: false, message: "Chapter not found" });
     if (result.kind === "narrator_required") {
