@@ -5,6 +5,8 @@ checkpoints close the remaining product gaps identified in the product brief.
 
 ## Checkpoint 8 — Import books from files
 
+**Implementation status:** Complete. The app accepts `.txt` and `.epub` files, previews parsed chapters, and imports the confirmed metadata and text.
+
 - Pick a `.txt` or `.epub` file through the platform document picker.
 - Parse title, author, and ordered chapter text where EPUB metadata is available.
 - Show an import preview before creating anything in the library.
@@ -15,6 +17,8 @@ checkpoints close the remaining product gaps identified in the product brief.
 - Preserve the existing manual book and chapter entry flows.
 
 ## Checkpoint 9 — Narration delivery controls
+
+**Implementation status:** Complete. Natural, Storytelling, and Lively presets are stored per book and per audio job; Kokoro applies their pace and pause settings and keeps word timestamps aligned.
 
 - Offer simple generation-time delivery presets that change speech pacing and
   pauses, separately from the reader's playback-speed control.
@@ -31,3 +35,9 @@ Create small, reviewable commits for independent working changes. Aim for the
 requested 20 commits in each checkpoint when the implementation naturally
 supports that many distinct changes; do not split a single change into artificial
 commits to hit a number.
+
+## Verification notes
+
+- Book-file parser and import-preview session unit tests pass. The PostgreSQL-backed import endpoint test is present but was not run because PostgreSQL was left stopped for manual use.
+- Audio service tests pass for preset speed, sentence and paragraph silence, and timestamp offsets. The Android bundle export, TypeScript check, and Expo lint pass.
+- PostgreSQL migration application and physical-device import/playback remain to be run with the developer services and phone.
