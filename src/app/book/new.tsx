@@ -9,6 +9,7 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -64,6 +65,12 @@ export default function NewBookScreen() {
           <Pressable style={[styles.saveButton, saving && styles.disabled]} onPress={() => void save()} disabled={saving}>
             {saving ? <ActivityIndicator color="#171421" /> : <Text style={styles.saveText}>Create book</Text>}
           </Pressable>
+          <View style={styles.importDivider}>
+            <Text style={styles.orText}>OR</Text>
+            <Pressable style={styles.importButton} onPress={() => router.push('/book/import')}>
+              <Text style={styles.importButtonText}>Import a TXT or EPUB file</Text>
+            </Pressable>
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -87,4 +94,8 @@ const styles = StyleSheet.create({
   saveButton: { backgroundColor: '#C4B5FD', borderRadius: 13, minHeight: 50, alignItems: 'center', justifyContent: 'center', marginTop: 25 },
   saveText: { color: '#171421', fontSize: 15, fontWeight: '800' },
   disabled: { opacity: 0.65 },
+  importDivider: { borderTopColor: '#292C34', borderTopWidth: 1, marginTop: 24, paddingTop: 20 },
+  orText: { color: '#777B86', fontSize: 10, fontWeight: '800', letterSpacing: 1.5, textAlign: 'center', marginBottom: 12 },
+  importButton: { borderColor: '#57516A', borderWidth: 1, borderRadius: 13, minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  importButtonText: { color: '#D7C9FF', fontSize: 14, fontWeight: '700' },
 });
