@@ -30,6 +30,7 @@ import {
   type NarrationStyle,
 } from '@/features/api/client';
 import { saveRecentBookId } from '@/features/library/recent-book';
+import { readNarrationStyle, saveNarrationStyle } from '@/features/library/narration-style';
 
 const ACTIVE_STATUSES = new Set(['PENDING', 'PROCESSING']);
 const NARRATION_STYLES: { value: NarrationStyle; label: string; detail: string }[] = [
@@ -80,9 +81,17 @@ export default function BookDetailsScreen() {
   }, [id]);
 
   useFocusEffect(useCallback(() => {
+    let active = true;
     void saveRecentBookId(id);
+    void readNarrationStyle(id).then((style) => { if (active) setNarrationStyle(style); });
     void loadBook();
+    return () => { active = false; };
   }, [id, loadBook]));
+
+  const chooseNarrationStyle = (style: NarrationStyle) => {
+    setNarrationStyle(style);
+    void saveNarrationStyle(id, style);
+  };
 
   useEffect(() => {
     const pending = (book?.chapters ?? []).flatMap((chapter) => {
@@ -273,7 +282,7 @@ export default function BookDetailsScreen() {
                     key={option.value}
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
-                    onPress={() => setNarrationStyle(option.value)}
+                    onPress={() => chooseNarrationStyle(option.value)}
                     style={[styles.deliveryOption, selected && styles.selectedDeliveryOption]}
                   >
                     <Text style={[styles.deliveryName, selected && styles.selectedDeliveryName]}>{option.label}</Text>
