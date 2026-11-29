@@ -1,8 +1,34 @@
 import { Router, type Response } from "express";
+import multer, { MulterError } from "multer";
 import { getDevelopmentUserId } from "../lib/development-user.js";
 import { prisma } from "../lib/prisma.js";
+import { BookImportError, MAX_BOOK_UPLOAD_BYTES, parseImportedBook } from "../lib/book-import.js";
+import {
+  completeBookImportPreview,
+  createBookImportPreview,
+  releaseBookImportPreview,
+  reserveBookImportPreview,
+} from "../lib/book-import-session.js";
+import { persistImportedBook } from "../lib/book-import-service.js";
 
 const router = Router();
+const bookFileUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_BOOK_UPLOAD_BYTES, files: 1 },
+}).single("file");
+
+function receiveBookFile(req: Parameters<typeof bookFileUpload>[0], res: Response, next: (error?: unknown) => void) {
+  bookFileUpload(req, res, (error) => {
+    if (error instanceof MulterError) {
+      const tooLarge = error.code === "LIMIT_FILE_SIZE";
+      return res.status(tooLarge ? 413 : 400).json({
+        success: false,
+        message: tooLarge ? "Choose a book file smaller than 25 MB." : "Could not read the selected book file.",
+      });
+    }
+    return next(error);
+  });
+}
 const chapterSummary = {
   id: true,
   title: true,
@@ -84,6 +110,45 @@ function handleFailure(action: string, res: Response) {
 function sendValidationError(res: Response, error: string) {
   return res.status(400).json({ success: false, message: error });
 }
+
+// POST /api/books/import/preview
+router.post("/import/preview", receiveBookFile, async (req, res) => {
+  if (!req.file) return sendValidationError(res, "Choose a .txt or .epub file to import.");
+  try {
+    const userId = await getDevelopmentUserId();
+    const importedBook = parseImportedBook(req.file.buffer, req.file.originalname);
+    const preview = createBookImportPreview(userId, importedBook);
+    return res.status(200).json({ success: true, data: preview });
+  } catch (error) {
+    if (error instanceof BookImportError) return sendValidationError(res, error.message);
+    if (error instanceof Error && error.message.startsWith("Too many books")) {
+      return res.status(429).json({ success: false, message: error.message });
+    }
+    return handleFailure("preview imported book", res)(error);
+  }
+});
+
+// POST /api/books/import
+router.post("/import", async (req, res) => {
+  const token = req.body && typeof req.body === "object" ? req.body.token : null;
+  if (typeof token !== "string" || !/^[0-9a-f-]{36}$/i.test(token)) {
+    return sendValidationError(res, "Import preview is missing or invalid. Choose the book file again.");
+  }
+
+  let reserved = false;
+  try {
+    const userId = await getDevelopmentUserId();
+    const importedBook = reserveBookImportPreview(token, userId);
+    if (!importedBook) return res.status(410).json({ success: false, message: "This book preview expired. Choose the file again." });
+    reserved = true;
+    const book = await persistImportedBook(userId, importedBook);
+    completeBookImportPreview(token);
+    return res.status(201).json({ success: true, data: book });
+  } catch (error) {
+    if (reserved) releaseBookImportPreview(token);
+    return handleFailure("import book", res)(error);
+  }
+});
 
 // GET /api/books
 router.get("/", async (_req, res) => {
