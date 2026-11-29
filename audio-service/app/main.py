@@ -5,7 +5,7 @@ import os
 import re
 import uuid
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Literal
 
 import soundfile as sf
 from fastapi import FastAPI, HTTPException
@@ -25,6 +25,11 @@ SUPPORTED_VOICES = {
     "af_sarah": "en-US",
     "bf_emma": "en-GB",
 }
+DELIVERY_PRESETS = {
+    "NATURAL": {"speed": 1.0, "sentence_pause": 0.18, "paragraph_pause": 0.45},
+    "STORYTELLING": {"speed": 0.92, "sentence_pause": 0.38, "paragraph_pause": 0.9},
+    "LIVELY": {"speed": 1.08, "sentence_pause": 0.12, "paragraph_pause": 0.32},
+}
 
 
 class GenerateRequest(BaseModel):
@@ -32,6 +37,7 @@ class GenerateRequest(BaseModel):
     text: str = Field(min_length=1, max_length=MAX_TEXT_LENGTH)
     voiceKey: str = Field(pattern=r"^[a-z]{2}_[a-z]+$")
     language: str = Field(pattern=r"^en-(US|GB)$")
+    narrationStyle: Literal["NATURAL", "STORYTELLING", "LIVELY"] = "NATURAL"
 
 
 def get_pipeline(language: str) -> KPipeline:
@@ -49,6 +55,26 @@ def safe_filename(job_id: str) -> str:
         raise HTTPException(status_code=400, detail="jobId must be a UUID") from error
 
 
+def split_speech_units(text: str, narration_style: str) -> list[tuple[str, float]]:
+    """Return sentence-sized TTS input and the silence to append after each unit."""
+    preset = DELIVERY_PRESETS[narration_style]
+    paragraphs = [part.strip() for part in re.split(r"\n\s*\n+", text) if part.strip()]
+    units: list[tuple[str, float]] = []
+    for paragraph_index, paragraph in enumerate(paragraphs):
+        sentences = [part.strip() for part in re.split(r"(?<=[.!?…])\s+", paragraph) if part.strip()]
+        for sentence_index, sentence in enumerate(sentences):
+            is_last_sentence = sentence_index == len(sentences) - 1
+            is_last_paragraph = paragraph_index == len(paragraphs) - 1
+            if is_last_sentence and is_last_paragraph:
+                pause = 0.0
+            elif is_last_sentence:
+                pause = preset["paragraph_pause"]
+            else:
+                pause = preset["sentence_pause"]
+            units.append((sentence, pause))
+    return units
+
+
 def result_events(request: GenerateRequest) -> Iterator[str]:
     pipeline = get_pipeline(request.language)
     total_chars = max(len(request.text), 1)
@@ -58,36 +84,42 @@ def result_events(request: GenerateRequest) -> Iterator[str]:
     output_path = STORAGE_DIR / filename
     temporary_path = output_path.with_suffix(".tmp.wav")
     sample_count = 0
+    preset = DELIVERY_PRESETS[request.narrationStyle]
     try:
         import numpy as np
 
         with sf.SoundFile(str(temporary_path), mode="w", samplerate=SAMPLE_RATE, channels=1, format="WAV", subtype="PCM_16") as output:
-            for result in pipeline(request.text, voice=request.voiceKey):
-                audio = result.audio
-                if audio is None:
-                    continue
-                if hasattr(audio, "detach"):
-                    audio = audio.detach().cpu().numpy()
-                else:
-                    audio = np.asarray(audio)
-                audio = np.asarray(audio).reshape(-1)
-                audio_offset = sample_count / SAMPLE_RATE
-                output.write(audio)
-                sample_count += len(audio)
-                tokens = getattr(result, "tokens", None) or []
-                for token in tokens:
-                    start = getattr(token, "start_ts", None)
-                    end = getattr(token, "end_ts", None)
-                    word = getattr(token, "text", "").strip()
-                    if word and start is not None and end is not None and end > start:
-                        word_segments.append({
-                            "text": word,
-                            "startTime": round(audio_offset + float(start), 4),
-                            "endTime": round(audio_offset + float(end), 4),
-                        })
-                processed_chars += len(getattr(result, "graphemes", "") or "")
-                progress = min(90, 5 + int(85 * processed_chars / total_chars))
-                yield json.dumps({"type": "progress", "progress": progress}) + "\n"
+            for sentence, pause_after in split_speech_units(request.text, request.narrationStyle):
+                for result in pipeline(sentence, voice=request.voiceKey, speed=preset["speed"]):
+                    audio = result.audio
+                    if audio is None:
+                        continue
+                    if hasattr(audio, "detach"):
+                        audio = audio.detach().cpu().numpy()
+                    else:
+                        audio = np.asarray(audio)
+                    audio = np.asarray(audio).reshape(-1)
+                    audio_offset = sample_count / SAMPLE_RATE
+                    output.write(audio)
+                    sample_count += len(audio)
+                    tokens = getattr(result, "tokens", None) or []
+                    for token in tokens:
+                        start = getattr(token, "start_ts", None)
+                        end = getattr(token, "end_ts", None)
+                        word = getattr(token, "text", "").strip()
+                        if word and start is not None and end is not None and end > start:
+                            word_segments.append({
+                                "text": word,
+                                "startTime": round(audio_offset + float(start), 4),
+                                "endTime": round(audio_offset + float(end), 4),
+                            })
+                    processed_chars += len(getattr(result, "graphemes", "") or "")
+                    progress = min(90, 5 + int(85 * processed_chars / total_chars))
+                    yield json.dumps({"type": "progress", "progress": progress}) + "\n"
+                if pause_after > 0:
+                    silence = np.zeros(round(pause_after * SAMPLE_RATE), dtype=np.float32)
+                    output.write(silence)
+                    sample_count += len(silence)
 
         if sample_count == 0:
             raise RuntimeError("Kokoro produced no audio for this chapter")

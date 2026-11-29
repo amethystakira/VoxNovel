@@ -14,7 +14,11 @@ from app import main
 
 
 class FakePipeline:
-    def __call__(self, text, voice):
+    def __init__(self):
+        self.calls = []
+
+    def __call__(self, text, voice, speed=1):
+        self.calls.append((text, voice, speed))
         yield SimpleNamespace(
             audio=np.zeros(24_000, dtype=np.float32),
             graphemes="Hello ",
@@ -42,6 +46,14 @@ class AudioServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             main.generate(request)
 
+    def test_sentence_splitting_applies_distinct_natural_and_storytelling_pauses(self):
+        text = "First sentence. Second sentence.\n\nA new paragraph!"
+        natural = main.split_speech_units(text, "NATURAL")
+        storytelling = main.split_speech_units(text, "STORYTELLING")
+        self.assertEqual([sentence for sentence, _ in natural], ["First sentence.", "Second sentence.", "A new paragraph!"])
+        self.assertEqual([pause for _, pause in natural], [0.18, 0.45, 0.0])
+        self.assertEqual([pause for _, pause in storytelling], [0.38, 0.9, 0.0])
+
     def test_generation_writes_audio_and_returns_word_timing(self):
         job_id = str(uuid4())
         request = main.GenerateRequest(jobId=job_id, text="Hello world.", voiceKey="af_sarah", language="en-US")
@@ -59,6 +71,25 @@ class AudioServiceTests(unittest.TestCase):
                 audio, sample_rate = sf.read(f"{directory}/{job_id}.wav")
                 self.assertEqual(sample_rate, 24_000)
                 self.assertEqual(len(audio), 48_000)
+
+    def test_generation_adds_sentence_silence_and_offsets_following_word_timings(self):
+        job_id = str(uuid4())
+        request = main.GenerateRequest(
+            jobId=job_id,
+            text="First sentence. Second sentence.",
+            voiceKey="af_sarah",
+            language="en-US",
+            narrationStyle="STORYTELLING",
+        )
+        pipeline = FakePipeline()
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(main, "STORAGE_DIR", Path(directory)), patch.object(main, "get_pipeline", return_value=pipeline):
+                events = [json.loads(line) for line in main.result_events(request)]
+                complete = events[-1]
+                self.assertEqual(complete["duration"], 4.38)
+                self.assertEqual(complete["segments"][2]["startTime"], 2.38)
+                self.assertEqual(complete["segments"][3]["startTime"], 3.48)
+                self.assertTrue(all(speed == 0.92 for _, _, speed in pipeline.calls))
 
     def test_generation_fails_if_the_model_has_no_word_timestamps(self):
         request = main.GenerateRequest(jobId=str(uuid4()), text="Hello", voiceKey="af_sarah", language="en-US")
