@@ -20,6 +20,12 @@ enum SegmentType {
   DIALOGUE
 }
 
+enum NarrationStyle {
+  NATURAL
+  STORYTELLING
+  LIVELY
+}
+
 model User {
   id        String   @id @default(uuid())
   email     String   @unique
@@ -80,6 +86,7 @@ model Voice {
 model AudioJob {
   id          String         @id @default(uuid())
   status      AudioJobStatus @default(PENDING)
+  narrationStyle NarrationStyle @default(NATURAL)
   progress    Int            @default(0)
   error       String?
   audioUrl    String?

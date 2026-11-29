@@ -1,0 +1,4 @@
+CREATE TYPE "NarrationStyle" AS ENUM ('NATURAL', 'STORYTELLING', 'LIVELY');
+
+ALTER TABLE "AudioJob"
+ADD COLUMN "narrationStyle" "NarrationStyle" NOT NULL DEFAULT 'NATURAL';
