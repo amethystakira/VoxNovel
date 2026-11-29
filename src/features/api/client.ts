@@ -65,7 +65,7 @@ export type ApiBookImportPreview = {
   token: string;
   title: string;
   author: string | null;
-  chapters: Array<{ title: string; previewText: string }>;
+  chapters: { title: string; previewText: string }[];
 };
 
 type ApiPayload<T> = { success?: boolean; data?: T; message?: string };
@@ -118,6 +118,7 @@ function parseImportResponse<T>(status: number, body: string): T {
 export async function previewBookImport(
   asset: DocumentPicker.DocumentPickerAsset,
   onProgress: (progress: number) => void,
+  signal?: AbortSignal,
 ) {
   const url = `${API_BASE_URL}/api/books/import/preview`;
   if (Platform.OS === 'web') {
@@ -126,12 +127,22 @@ export async function previewBookImport(
     form.append('file', asset.file, asset.name);
     const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
       const request = new XMLHttpRequest();
+      const cleanup = () => signal?.removeEventListener('abort', abort);
+      const abort = () => request.abort();
+      if (signal?.aborted) {
+        const error = new Error('The book file upload was cancelled.');
+        error.name = 'AbortError';
+        reject(error);
+        return;
+      }
+      signal?.addEventListener('abort', abort, { once: true });
       request.open('POST', url);
       request.upload.onprogress = (event) => {
         if (event.lengthComputable) onProgress(Math.min(95, Math.round((event.loaded / event.total) * 95)));
       };
-      request.onload = () => resolve({ status: request.status, body: request.responseText });
-      request.onerror = () => reject(new Error(`Can't reach VoxNovel at ${API_BASE_URL}. Check the backend and network settings.`));
+      request.onload = () => { cleanup(); resolve({ status: request.status, body: request.responseText }); };
+      request.onerror = () => { cleanup(); reject(new Error(`Can't reach VoxNovel at ${API_BASE_URL}. Check the backend and network settings.`)); };
+      request.onabort = () => { cleanup(); const error = new Error('The book file upload was cancelled.'); error.name = 'AbortError'; reject(error); };
       request.send(form);
     });
     onProgress(100);
@@ -146,6 +157,7 @@ export async function previewBookImport(
     onProgress: ({ bytesSent, totalBytes }) => {
       if (totalBytes > 0) onProgress(Math.min(95, Math.round((bytesSent / totalBytes) * 95)));
     },
+    ...(signal ? { signal } : {}),
   }).uploadAsync();
   if (!result) throw new Error('The book file upload was cancelled.');
   onProgress(100);
