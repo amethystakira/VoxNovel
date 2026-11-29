@@ -30,14 +30,9 @@ import {
   type NarrationStyle,
 } from '@/features/api/client';
 import { saveRecentBookId } from '@/features/library/recent-book';
-import { readNarrationStyle, saveNarrationStyle } from '@/features/library/narration-style';
+import { NARRATION_STYLE_OPTIONS, readNarrationStyle, saveNarrationStyle } from '@/features/library/narration-style';
 
 const ACTIVE_STATUSES = new Set(['PENDING', 'PROCESSING']);
-const NARRATION_STYLES: { value: NarrationStyle; label: string; detail: string }[] = [
-  { value: 'NATURAL', label: 'Natural', detail: 'Balanced pace' },
-  { value: 'STORYTELLING', label: 'Storytelling', detail: 'Slower, longer pauses' },
-  { value: 'LIVELY', label: 'Lively', detail: 'Brisk, shorter pauses' },
-];
 
 export default function BookDetailsScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -283,7 +278,7 @@ export default function BookDetailsScreen() {
             <Text style={styles.eyebrow}>NARRATION DELIVERY</Text>
             <Text style={styles.deliveryHint}>Applies to new audio. Playback speed is controlled in the reader.</Text>
             <View style={styles.deliveryOptions}>
-              {NARRATION_STYLES.map((option) => {
+              {NARRATION_STYLE_OPTIONS.map((option) => {
                 const selected = narrationStyle === option.value;
                 return (
                   <Pressable
@@ -397,7 +392,7 @@ export default function BookDetailsScreen() {
 }
 
 function statusLabel(job: ApiAudioJob) {
-  const style = NARRATION_STYLES.find((option) => option.value === job.narrationStyle)?.label ?? 'Natural';
+  const style = NARRATION_STYLE_OPTIONS.find((option) => option.value === job.narrationStyle)?.label ?? 'Natural';
   if (job.status === 'PENDING') return `${style} · waiting for narration service`;
   if (job.status === 'PROCESSING') return `${style} · generating audio · ${job.progress}%`;
   if (job.status === 'COMPLETED') return `${style} · ${job.duration?.toFixed(1) ?? 'Ready'} seconds · narration ready`;

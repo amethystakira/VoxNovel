@@ -4,6 +4,12 @@ import type { NarrationStyle } from '@/features/api/client';
 const narrationStyleKey = (bookId: string) => `voxnovel:narration-style:v1:${bookId}`;
 const supportedStyles = new Set<NarrationStyle>(['NATURAL', 'STORYTELLING', 'LIVELY']);
 
+export const NARRATION_STYLE_OPTIONS: { value: NarrationStyle; label: string; detail: string }[] = [
+  { value: 'NATURAL', label: 'Natural', detail: 'Balanced pace' },
+  { value: 'STORYTELLING', label: 'Storytelling', detail: 'Slower, longer pauses' },
+  { value: 'LIVELY', label: 'Lively', detail: 'Brisk, shorter pauses' },
+];
+
 export async function readNarrationStyle(bookId: string): Promise<NarrationStyle> {
   try {
     const serialized = await AsyncStorage.getItem(narrationStyleKey(bookId));
