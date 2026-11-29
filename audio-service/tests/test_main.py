@@ -51,6 +51,18 @@ class AudioServiceTests(unittest.TestCase):
         request = main.GenerateRequest(jobId=str(uuid4()), text="Hello", voiceKey="af_sarah", language="en-US")
         self.assertEqual(request.narrationStyle, "NATURAL")
 
+    def test_each_delivery_preset_uses_its_configured_speech_rate(self):
+        for style, expected_speed in (("NATURAL", 1.0), ("STORYTELLING", 0.92), ("LIVELY", 1.08)):
+            with self.subTest(style=style), tempfile.TemporaryDirectory() as directory:
+                pipeline = FakePipeline()
+                request = main.GenerateRequest(
+                    jobId=str(uuid4()), text="A sentence.", voiceKey="af_sarah", language="en-US", narrationStyle=style,
+                )
+                with patch.object(main, "STORAGE_DIR", Path(directory)), patch.object(main, "get_pipeline", return_value=pipeline):
+                    list(main.result_events(request))
+                self.assertTrue(pipeline.calls)
+                self.assertTrue(all(call[2] == expected_speed for call in pipeline.calls))
+
     def test_generation_request_rejects_unsupported_delivery_styles(self):
         with self.assertRaises(ValidationError):
             main.GenerateRequest(
