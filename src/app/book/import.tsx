@@ -43,6 +43,9 @@ export default function ImportBookScreen() {
       if (result.canceled) return;
       const asset = result.assets[0];
       if (!asset) throw new Error('No book file was selected.');
+      if (!/\.(txt|epub)$/i.test(asset.name)) {
+        throw new Error('Choose a plain text (.txt) or EPUB (.epub) book file.');
+      }
       if (asset.size !== undefined && asset.size > MAX_UPLOAD_BYTES) {
         throw new Error('Choose a book file smaller than 25 MB.');
       }
