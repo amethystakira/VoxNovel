@@ -113,6 +113,15 @@ class AudioServiceTests(unittest.TestCase):
                 self.assertEqual(complete["segments"][3]["startTime"], 3.48)
                 self.assertTrue(all(speed == 0.92 for _, _, speed in pipeline.calls))
 
+    def test_generation_uses_longer_silence_between_paragraphs(self):
+        job_id = str(uuid4())
+        request = main.GenerateRequest(jobId=job_id, text="First paragraph.\n\nSecond paragraph.", voiceKey="af_sarah", language="en-US")
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.object(main, "STORAGE_DIR", Path(directory)), patch.object(main, "get_pipeline", return_value=FakePipeline()):
+                complete = [json.loads(line) for line in main.result_events(request)][-1]
+                self.assertEqual(complete["duration"], 4.45)
+                self.assertEqual(complete["segments"][2]["startTime"], 2.45)
+
     def test_generation_fails_if_the_model_has_no_word_timestamps(self):
         request = main.GenerateRequest(jobId=str(uuid4()), text="Hello", voiceKey="af_sarah", language="en-US")
         bad_pipeline = lambda *_args, **_kwargs: iter([SimpleNamespace(
