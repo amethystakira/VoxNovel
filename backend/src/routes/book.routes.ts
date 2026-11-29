@@ -113,10 +113,10 @@ function sendValidationError(res: Response, error: string) {
 
 // POST /api/books/import/preview
 router.post("/import/preview", receiveBookFile, async (req, res) => {
-  if (!req.file) return sendValidationError(res, "Choose a .txt or .epub file to import.");
+  if (!req.file) return sendValidationError(res, "Choose a .txt, .epub, .docx, or .pdf file to import.");
   try {
     const userId = await getDevelopmentUserId();
-    const importedBook = parseImportedBook(req.file.buffer, req.file.originalname);
+    const importedBook = await parseImportedBook(req.file.buffer, req.file.originalname);
     const preview = createBookImportPreview(userId, importedBook);
     return res.status(200).json({ success: true, data: preview });
   } catch (error) {

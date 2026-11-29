@@ -68,7 +68,7 @@ export default function NewBookScreen() {
           <View style={styles.importDivider}>
             <Text style={styles.orText}>OR</Text>
             <Pressable style={styles.importButton} onPress={() => router.push('/book/import')}>
-              <Text style={styles.importButtonText}>Import a TXT or EPUB file</Text>
+              <Text style={styles.importButtonText}>Import a TXT, EPUB, DOCX, or PDF file</Text>
             </Pressable>
           </View>
         </ScrollView>

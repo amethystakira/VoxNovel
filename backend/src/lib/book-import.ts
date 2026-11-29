@@ -2,6 +2,8 @@ import { posix } from "node:path";
 import { unzipSync } from "fflate";
 import { parse as parseHtml } from "node-html-parser";
 import { XMLParser, XMLValidator } from "fast-xml-parser";
+import mammoth from "mammoth";
+import { PDFParse } from "pdf-parse";
 
 export const MAX_BOOK_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_IMPORTED_CHAPTERS = 100;
@@ -91,6 +93,119 @@ function parsePlainText(buffer: Buffer, filename: string): ImportedBook {
   const chapters = parts.flatMap((part, index) => splitLongText(part, parts.length === 1 ? "Full Text" : `Part ${index + 1}`));
   validateChapters(chapters);
   return { title, author: null, chapters };
+}
+
+function titleFromFilename(filename: string): string {
+  return filename.replace(/\.(txt|epub|docx|pdf)$/i, "").replace(/[_-]+/g, " ").trim() || "Imported Book";
+}
+
+function parseExtractedText(text: string, filename: string, title: string | null = null, author: string | null = null): ImportedBook {
+  const cleaned = cleanChapterText(text);
+  if (!cleaned) {
+    throw new BookImportError("No readable text was found. Scanned PDFs need OCR before they can be imported.");
+  }
+  const chapters = splitLongText(cleaned, "Full Text");
+  validateChapters(chapters);
+  return { title: title?.trim() || titleFromFilename(filename), author: author?.trim() || null, chapters };
+}
+
+async function parseDocx(buffer: Buffer, filename: string): Promise<ImportedBook> {
+  try {
+    const result = await mammoth.extractRawText({ buffer });
+    return parseExtractedText(result.value, filename);
+  } catch (error) {
+    if (error instanceof BookImportError) throw error;
+    throw new BookImportError("This DOCX file is damaged or could not be read.");
+  }
+}
+
+const PDF_CHAPTER_HEADING = /^(?:(?:chapter|part|book|section)\s+(?:\d{1,3}|[ivxlcdm]{1,8}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth)\b|(?:prologue|epilogue|introduction|preface|afterword|conclusion)\s*$)/i;
+
+function pdfChaptersFromPages(pages: Array<{ num: number; text: string }>): ImportedChapter[] {
+  const extractedPages = pages
+    .map(({ text }) => text.replace(/\r\n?/g, "\n").replace(/[\t\u00a0 ]+/g, " ").split("\n").map((line) => line.trim()).filter(Boolean))
+    .filter((lines) => lines.length > 0);
+  const isContentsPage = (lines: string[]) => {
+    const pageText = lines.join(" ");
+    const numberedEntries = (pageText.match(/(?:^|\s)\d{1,4}\s*\.?(?=\s|$)/g) ?? []).length;
+    const markedContents = lines.some((line) => /^(table of )?contents(?:\s|$)/i.test(line));
+    return markedContents || (numberedEntries >= 4 && numberedEntries / lines.length >= 0.3);
+  };
+  const nonEmptyPages = extractedPages
+    .filter((lines) => !isContentsPage(lines))
+    .map((lines) => lines.filter((line) => !/^\d{1,4}[.)]?$/.test(line)).join("\n").trim())
+    .filter(Boolean);
+  if (!nonEmptyPages.length) {
+    throw new BookImportError("No readable text was found. Scanned PDFs need OCR before they can be imported.");
+  }
+
+  const pageLines = nonEmptyPages.map((page) => page.split("\n").map((line) => line.trim()).filter(Boolean));
+  const hasHeadings = pageLines.some((lines) => lines.some((line) => line.length <= 140 && PDF_CHAPTER_HEADING.test(line)));
+  if (hasHeadings) {
+    const chapters: ImportedChapter[] = [];
+    let currentTitle = "Front Matter";
+    let currentText = "";
+    const flush = () => {
+      const text = cleanChapterText(currentText);
+      if (text) chapters.push(...splitLongText(text, currentTitle));
+    };
+    for (const lines of pageLines) {
+      for (const line of lines) {
+        if (line.length <= 140 && PDF_CHAPTER_HEADING.test(line)) {
+          flush();
+          currentTitle = line.slice(0, 300);
+          currentText = line;
+        } else {
+          currentText += `${currentText ? "\n" : ""}${line}`;
+        }
+      }
+    }
+    flush();
+    return chapters;
+  }
+
+  // Keep PDFs without explicit chapter headings responsive by importing bounded page groups.
+  const pagesPerPart = Math.max(3, Math.ceil(nonEmptyPages.length / MAX_IMPORTED_CHAPTERS));
+  const chapters: ImportedChapter[] = [];
+  let currentPages: string[] = [];
+  let currentLength = 0;
+  const flush = () => {
+    if (!currentPages.length) return;
+    const part = chapters.length + 1;
+    chapters.push(...splitLongText(currentPages.join("\n\n"), `Part ${part}`));
+    currentPages = [];
+    currentLength = 0;
+  };
+  for (const page of nonEmptyPages) {
+    if (currentPages.length && (currentLength >= 12_000 || currentPages.length >= pagesPerPart)) flush();
+    currentPages.push(page);
+    currentLength += page.length;
+  }
+  flush();
+  return chapters;
+}
+
+async function parsePdf(buffer: Buffer, filename: string): Promise<ImportedBook> {
+  const parser = new PDFParse({ data: new Uint8Array(buffer) });
+  try {
+    const result = await parser.getText();
+    const metadata = await parser.getInfo();
+    const info = metadata.info as { Title?: unknown; Author?: unknown } | undefined;
+    const chapters = pdfChaptersFromPages(result.pages);
+    validateChapters(chapters);
+    const book: ImportedBook = {
+      title: typeof info?.Title === "string" && info.Title.trim() ? info.Title.trim() : titleFromFilename(filename),
+      author: typeof info?.Author === "string" && info.Author.trim() ? info.Author.trim() : null,
+      chapters,
+    };
+    validateBookMetadata(book);
+    return book;
+  } catch (error) {
+    if (error instanceof BookImportError) throw error;
+    throw new BookImportError("This PDF is damaged, encrypted, or could not be read.");
+  } finally {
+    await parser.destroy();
+  }
 }
 
 function validateChapters(chapters: ImportedChapter[]) {
@@ -213,7 +328,7 @@ function parseEpub(buffer: Buffer): ImportedBook {
   };
 }
 
-export function parseImportedBook(buffer: Buffer, filename: string): ImportedBook {
+export async function parseImportedBook(buffer: Buffer, filename: string): Promise<ImportedBook> {
   if (buffer.length === 0) throw new BookImportError("The selected file is empty.");
   if (buffer.length > MAX_BOOK_UPLOAD_BYTES) {
     throw new BookImportError("Choose a book file smaller than 25 MB.");
@@ -222,10 +337,14 @@ export function parseImportedBook(buffer: Buffer, filename: string): ImportedBoo
     ? parsePlainText(buffer, filename)
     : /\.epub$/i.test(filename)
       ? parseEpub(buffer)
-      : null;
+      : /\.docx$/i.test(filename)
+        ? await parseDocx(buffer, filename)
+        : /\.pdf$/i.test(filename)
+          ? await parsePdf(buffer, filename)
+          : null;
   if (book) {
     validateBookMetadata(book);
     return book;
   }
-  throw new BookImportError("Choose a plain text (.txt) or EPUB (.epub) book file.");
+  throw new BookImportError("Choose a plain text (.txt), EPUB (.epub), Word (.docx), or PDF (.pdf) book file.");
 }

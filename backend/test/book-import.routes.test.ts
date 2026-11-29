@@ -71,7 +71,7 @@ test("book file import previews first, then atomically creates ordered chapters"
 
 test("book import rejects an unsupported file type", async () => {
   const form = new FormData();
-  form.append("file", new Blob(["not a book format"]), "sample.pdf");
+  form.append("file", new Blob(["not a book format"]), "sample.rtf");
   const response = await fetch(`${baseUrl}/api/books/import/preview`, { method: "POST", body: form });
   assert.equal(response.status, 400);
   assert.match((await response.json()).message, /plain text.*EPUB/);

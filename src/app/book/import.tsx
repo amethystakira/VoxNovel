@@ -36,15 +36,15 @@ export default function ImportBookScreen() {
     setError(null);
     try {
       const result = await DocumentPicker.getDocumentAsync({
-        type: ['text/plain', 'application/epub+zip', 'application/octet-stream'],
+        type: ['text/plain', 'application/epub+zip', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/pdf', 'application/octet-stream'],
         copyToCacheDirectory: true,
         multiple: false,
       });
       if (result.canceled) return;
       const asset = result.assets[0];
       if (!asset) throw new Error('No book file was selected.');
-      if (!/\.(txt|epub)$/i.test(asset.name)) {
-        throw new Error('Choose a plain text (.txt) or EPUB (.epub) book file.');
+      if (!/\.(txt|epub|docx|pdf)$/i.test(asset.name)) {
+        throw new Error('Choose a plain text (.txt), EPUB (.epub), Word (.docx), or PDF (.pdf) book file.');
       }
       if (asset.size !== undefined && asset.size > MAX_UPLOAD_BYTES) {
         throw new Error('Choose a book file smaller than 25 MB.');
@@ -95,10 +95,10 @@ export default function ImportBookScreen() {
         <Pressable style={styles.back} onPress={() => router.back()}><Text style={styles.backText}>‹ Add book</Text></Pressable>
         <Text style={styles.eyebrow}>YOUR LIBRARY</Text>
         <Text style={styles.title}>Import a book</Text>
-        <Text style={styles.subtitle}>Choose a plain-text or EPUB file. We’ll preview its chapters before adding it to your library.</Text>
+        <Text style={styles.subtitle}>Choose a TXT, EPUB, DOCX, or text-based PDF file. We’ll preview its chapters before adding it to your library. Scanned PDFs need OCR first.</Text>
 
         <Pressable style={[styles.fileButton, (uploading || importing) && styles.disabled]} onPress={() => void chooseFile()} disabled={uploading || importing}>
-          <Text style={styles.fileButtonText}>{preview ? 'Choose a different file' : 'Choose TXT or EPUB file'}</Text>
+          <Text style={styles.fileButtonText}>{preview ? 'Choose a different file' : 'Choose a book file'}</Text>
         </Pressable>
 
         {fileName ? <Text style={styles.fileName}>{fileName}</Text> : null}
