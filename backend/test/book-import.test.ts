@@ -47,6 +47,15 @@ test("imports EPUB metadata and follows the declared spine order", () => {
   assert.match(result.chapters[0]!.text, /Second chapter text/);
 });
 
+test("rejects EPUB chapter paths that escape the archive package", () => {
+  const unsafeEpub = Buffer.from(zipSync({
+    "META-INF/container.xml": strToU8('<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>'),
+    "OPS/book.opf": strToU8('<package><metadata><dc:title>Unsafe</dc:title></metadata><manifest><item id="chapter" href="../../outside.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="chapter"/></spine></package>'),
+    "outside.xhtml": strToU8('<html><body>Outside</body></html>'),
+  }));
+  assert.throws(() => parseImportedBook(unsafeEpub, "unsafe.epub"), /invalid chapter path/);
+});
+
 test("rejects empty, invalid-encoding, and unsupported book files clearly", () => {
   assert.throws(() => parseImportedBook(Buffer.alloc(0), "empty.txt"), BookImportError);
   assert.throws(() => parseImportedBook(Buffer.from([0xff, 0xfe]), "bad.txt"), BookImportError);
