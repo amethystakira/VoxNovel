@@ -9,6 +9,7 @@ from uuid import uuid4
 import numpy as np
 import soundfile as sf
 from fastapi import HTTPException
+from pydantic import ValidationError
 
 from app import main
 
@@ -46,6 +47,16 @@ class AudioServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             main.generate(request)
 
+    def test_generation_request_rejects_unsupported_delivery_styles(self):
+        with self.assertRaises(ValidationError):
+            main.GenerateRequest(
+                jobId=str(uuid4()),
+                text="Hello",
+                voiceKey="af_sarah",
+                language="en-US",
+                narrationStyle="DRAMATIC",
+            )
+
     def test_sentence_splitting_applies_distinct_natural_and_storytelling_pauses(self):
         text = "First sentence. Second sentence.\n\nA new paragraph!"
         natural = main.split_speech_units(text, "NATURAL")
@@ -53,6 +64,8 @@ class AudioServiceTests(unittest.TestCase):
         self.assertEqual([sentence for sentence, _ in natural], ["First sentence.", "Second sentence.", "A new paragraph!"])
         self.assertEqual([pause for _, pause in natural], [0.18, 0.45, 0.0])
         self.assertEqual([pause for _, pause in storytelling], [0.38, 0.9, 0.0])
+        lively = main.split_speech_units("One. Two.", "LIVELY")
+        self.assertEqual([pause for _, pause in lively], [0.12, 0.0])
 
     def test_generation_writes_audio_and_returns_word_timing(self):
         job_id = str(uuid4())
