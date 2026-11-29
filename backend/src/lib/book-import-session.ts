@@ -8,6 +8,7 @@ type PreviewSession = {
   userId: string;
   book: ImportedBook;
   expiresAt: number;
+  processing: boolean;
 };
 
 const sessions = new Map<string, PreviewSession>();
@@ -24,7 +25,7 @@ export function createBookImportPreview(userId: string, book: ImportedBook) {
     throw new Error("Too many books are awaiting import. Finish or wait for a preview to expire.");
   }
   const token = randomUUID();
-  sessions.set(token, { userId, book, expiresAt: Date.now() + PREVIEW_TTL_MS });
+  sessions.set(token, { userId, book, expiresAt: Date.now() + PREVIEW_TTL_MS, processing: false });
   return {
     token,
     title: book.title,
@@ -33,12 +34,21 @@ export function createBookImportPreview(userId: string, book: ImportedBook) {
   };
 }
 
-export function consumeBookImportPreview(token: string, userId: string): ImportedBook | null {
+export function reserveBookImportPreview(token: string, userId: string): ImportedBook | null {
   removeExpired();
   const session = sessions.get(token);
-  if (!session || session.userId !== userId) return null;
-  sessions.delete(token);
+  if (!session || session.userId !== userId || session.processing) return null;
+  session.processing = true;
   return session.book;
+}
+
+export function completeBookImportPreview(token: string) {
+  sessions.delete(token);
+}
+
+export function releaseBookImportPreview(token: string) {
+  const session = sessions.get(token);
+  if (session) session.processing = false;
 }
 
 export function clearBookImportPreviewsForTests() {
