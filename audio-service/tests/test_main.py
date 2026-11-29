@@ -47,6 +47,10 @@ class AudioServiceTests(unittest.TestCase):
         with self.assertRaises(HTTPException):
             main.generate(request)
 
+    def test_generation_defaults_to_natural_delivery_style(self):
+        request = main.GenerateRequest(jobId=str(uuid4()), text="Hello", voiceKey="af_sarah", language="en-US")
+        self.assertEqual(request.narrationStyle, "NATURAL")
+
     def test_generation_request_rejects_unsupported_delivery_styles(self):
         with self.assertRaises(ValidationError):
             main.GenerateRequest(
