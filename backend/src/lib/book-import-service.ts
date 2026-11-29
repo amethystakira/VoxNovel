@@ -1,12 +1,19 @@
 import { prisma } from "./prisma.js";
 import type { ImportedBook } from "./book-import.js";
 
-export async function persistImportedBook(userId: string, importedBook: ImportedBook) {
+export async function persistImportedBook(
+  userId: string,
+  importedBook: ImportedBook,
+  overrides: { title: string; author: string | null } = {
+    title: importedBook.title,
+    author: importedBook.author,
+  },
+) {
   return prisma.$transaction(async (transaction) => {
     const book = await transaction.book.create({
       data: {
-        title: importedBook.title,
-        author: importedBook.author,
+        title: overrides.title,
+        author: overrides.author,
         userId,
       },
       select: { id: true },
@@ -23,8 +30,8 @@ export async function persistImportedBook(userId: string, importedBook: Imported
 
     return {
       id: book.id,
-      title: importedBook.title,
-      author: importedBook.author,
+      title: overrides.title,
+      author: overrides.author,
       chapterCount: importedBook.chapters.length,
     };
   });
