@@ -4,6 +4,7 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   StatusBar,
   StyleSheet,
@@ -24,6 +25,25 @@ import { getNarrationStyleLabel } from '@/features/library/narration-style';
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
 
 export default function ReaderScreen() {
+  const [clientReady, setClientReady] = useState(Platform.OS !== 'web');
+
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setClientReady(true));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  if (!clientReady) {
+    return (
+      <SafeAreaView style={styles.container}>
+        <ActivityIndicator color="#C4B5FD" style={styles.readerSpinner} />
+      </SafeAreaView>
+    );
+  }
+
+  return <ReaderScreenContent />;
+}
+
+function ReaderScreenContent() {
   const { id, chapterId } = useLocalSearchParams<{ id: string; chapterId?: string }>();
   const router = useRouter();
 
