@@ -50,12 +50,15 @@ test("audio jobs require a narrator, remain owner-scoped, and expose progress me
   });
 
   assert.equal((await request(path, { method: "POST" })).status, 409);
+  const invalidStyle = await request(path, { method: "POST", body: JSON.stringify({ narrationStyle: "DRAMATIC" }) });
+  assert.equal(invalidStyle.status, 400);
   await prisma.book.update({ where: { id: bookId }, data: { narratorVoiceId: voiceId } });
-  const queued = await request(path, { method: "POST" });
+  const queued = await request(path, { method: "POST", body: JSON.stringify({ narrationStyle: "STORYTELLING" }) });
   assert.equal(queued.status, 202);
   const job = (await queued.json()).data;
   jobId = job.id;
   assert.equal(typeof job.id, "string");
+  assert.equal(job.narrationStyle, "STORYTELLING");
 
   const duplicate = await request(path, { method: "POST" });
   assert.ok([202, 409].includes(duplicate.status));
@@ -64,7 +67,9 @@ test("audio jobs require a narrator, remain owner-scoped, and expose progress me
   const listed = await request(path);
   assert.ok((await listed.json()).data.some((candidate: { id: string }) => candidate.id === job.id));
   const metadata = await request(`${path}/${job.id}`);
-  assert.ok(["PENDING", "PROCESSING", "COMPLETED", "FAILED"].includes((await metadata.json()).data.status));
+  const metadataJob = (await metadata.json()).data;
+  assert.ok(["PENDING", "PROCESSING", "COMPLETED", "FAILED"].includes(metadataJob.status));
+  assert.equal(metadataJob.narrationStyle, "STORYTELLING");
   assert.equal((await request(`/api/books/${bookId}/chapters/${outsiderChapterId}/audio-jobs`)).status, 404);
   assert.equal((await request(`/api/books/${bookId}/chapters/${chapterId}/audio-jobs/${randomUUID()}`)).status, 404);
 });

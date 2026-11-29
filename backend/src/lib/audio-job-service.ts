@@ -2,12 +2,18 @@ import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
 import { prisma } from "./prisma.js";
 import { validateGeneratedTimeline } from "./audio-timeline.js";
+import type { NarrationStyle } from "./narration-style.js";
 
 const audioStorageDir = path.resolve(process.env.AUDIO_STORAGE_DIR ?? "./storage/audio");
 const getAudioServiceUrl = () => process.env.AUDIO_SERVICE_URL ?? "http://127.0.0.1:8000";
 const getPublicApiUrl = () => process.env.PUBLIC_API_URL ?? "http://localhost:5050";
 
-export async function createChapterAudioJob(bookId: string, chapterId: string, userId: string) {
+export async function createChapterAudioJob(
+  bookId: string,
+  chapterId: string,
+  userId: string,
+  narrationStyle: NarrationStyle = "NATURAL",
+) {
   const book = await prisma.book.findFirst({ where: { id: bookId, userId }, include: { narratorVoice: true } });
   if (!book) return { kind: "book_not_found" as const };
   const chapter = await prisma.chapter.findFirst({ where: { id: chapterId, bookId } });
@@ -23,7 +29,7 @@ export async function createChapterAudioJob(bookId: string, chapterId: string, u
   if (activeJob) return { kind: "active_job" as const, job: activeJob };
 
   try {
-    const job = await prisma.audioJob.create({ data: { chapterId } });
+    const job = await prisma.audioJob.create({ data: { chapterId, narrationStyle } });
     return { kind: "created" as const, job };
   } catch (error) {
     // A partial unique index closes the race between simultaneous requests.
@@ -54,6 +60,7 @@ export async function getAudioJobMetadata(bookId: string, chapterId: string, job
   return {
     id: job.id,
     status: job.status,
+    narrationStyle: job.narrationStyle,
     progress: job.progress,
     error: job.error,
     audioUrl: job.audioUrl,
@@ -114,7 +121,13 @@ export async function processNextAudioJob() {
     const response = await fetch(`${getAudioServiceUrl()}/generate`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ jobId: job.id, text: job.chapter.text, voiceKey: voice.voiceKey, language: voice.language }),
+      body: JSON.stringify({
+        jobId: job.id,
+        text: job.chapter.text,
+        voiceKey: voice.voiceKey,
+        language: voice.language,
+        narrationStyle: job.narrationStyle,
+      }),
       signal: AbortSignal.timeout(30 * 60 * 1000),
     });
     if (!response.ok) {

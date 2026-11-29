@@ -37,7 +37,7 @@ const chapterSummary = {
   jobs: {
     orderBy: { createdAt: "desc" },
     take: 1,
-    select: { id: true, status: true, progress: true, error: true, audioUrl: true, duration: true, createdAt: true },
+    select: { id: true, status: true, narrationStyle: true, progress: true, error: true, audioUrl: true, duration: true, createdAt: true },
   },
 } as const;
 const editableFields = ["title", "author", "description", "coverUrl", "language"] as const;
