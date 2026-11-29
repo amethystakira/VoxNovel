@@ -259,7 +259,9 @@ export default function ReaderScreen() {
           <View style={styles.playerContainer}>
             <View style={styles.playerTop}>
               <View>
-                <Text style={styles.playerLabel}>NOW PLAYING</Text>
+                <Text style={styles.playerLabel}>
+                  NOW PLAYING · {job?.narrationStyle === 'STORYTELLING' ? 'STORYTELLING' : job?.narrationStyle === 'LIVELY' ? 'LIVELY' : 'NATURAL'}
+                </Text>
                 <Text style={styles.playerTitle}>
                   {segments[currentSegment]?.speaker ??
   (currentSegment === -1 ? 'Audio complete' : 'Narrator')}
