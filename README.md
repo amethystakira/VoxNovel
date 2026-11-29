@@ -54,7 +54,7 @@ npx expo start
 - Create, edit, and delete books and chapters from the app.
 - Import `.txt` and `.epub` files from the device; review the parsed title, author, and chapters before saving.
 - Choose one Kokoro narrator for a book.
-- Choose Natural, Storytelling, or Lively delivery for new chapter narration; follow progress and retry failed or outdated jobs.
+- Choose Natural, Storytelling, or Lively delivery for new chapter narration; the selection is remembered per book. Follow progress and retry failed or outdated jobs.
 - Open a completed chapter to play its generated audio, seek by tapping words, and follow word-level highlighting.
 - Narration delivery presets change speech pace and insert sentence/paragraph pauses during generation; the reader's playback-speed control remains independent.
 
