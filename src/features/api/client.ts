@@ -1,4 +1,6 @@
 import { Platform } from 'react-native';
+import * as DocumentPicker from 'expo-document-picker';
+import { File, UploadType } from 'expo-file-system';
 
 const LOCAL_API_URL = Platform.select({ android: 'http://10.0.2.2:5050', default: 'http://localhost:5050' })!;
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? LOCAL_API_URL).replace(/\/$/, '');
@@ -59,6 +61,13 @@ export type ApiAudioJob = {
   segments?: ApiAudioSegment[];
 };
 
+export type ApiBookImportPreview = {
+  token: string;
+  title: string;
+  author: string | null;
+  chapters: Array<{ title: string; previewText: string }>;
+};
+
 type ApiPayload<T> = { success?: boolean; data?: T; message?: string };
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -92,6 +101,61 @@ export const updateBook = (bookId: string, input: { title?: string; author?: str
   request<ApiBook>(`/api/books/${encodeURIComponent(bookId)}`, json('PATCH', input));
 export const deleteBook = (bookId: string) =>
   request<{ message: string }>(`/api/books/${encodeURIComponent(bookId)}`, json('DELETE'));
+
+function parseImportResponse<T>(status: number, body: string): T {
+  let payload: ApiPayload<T>;
+  try {
+    payload = JSON.parse(body) as ApiPayload<T>;
+  } catch {
+    throw new Error('The server returned an unreadable book import response.');
+  }
+  if (status < 200 || status >= 300 || payload.success === false) {
+    throw new Error(payload.message ?? `Book import failed (${status}).`);
+  }
+  return (payload.data ?? payload) as T;
+}
+
+export async function previewBookImport(
+  asset: DocumentPicker.DocumentPickerAsset,
+  onProgress: (progress: number) => void,
+) {
+  const url = `${API_BASE_URL}/api/books/import/preview`;
+  if (Platform.OS === 'web') {
+    if (!asset.file) throw new Error('This browser could not read the selected file. Try choosing it again.');
+    const form = new FormData();
+    form.append('file', asset.file, asset.name);
+    const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+      const request = new XMLHttpRequest();
+      request.open('POST', url);
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) onProgress(Math.min(95, Math.round((event.loaded / event.total) * 95)));
+      };
+      request.onload = () => resolve({ status: request.status, body: request.responseText });
+      request.onerror = () => reject(new Error(`Can't reach VoxNovel at ${API_BASE_URL}. Check the backend and network settings.`));
+      request.send(form);
+    });
+    onProgress(100);
+    return parseImportResponse<ApiBookImportPreview>(result.status, result.body);
+  }
+
+  const file = new File(asset.uri);
+  const result = await file.createUploadTask(url, {
+    uploadType: UploadType.MULTIPART,
+    fieldName: 'file',
+    mimeType: asset.mimeType ?? 'application/octet-stream',
+    onProgress: ({ bytesSent, totalBytes }) => {
+      if (totalBytes > 0) onProgress(Math.min(95, Math.round((bytesSent / totalBytes) * 95)));
+    },
+  }).uploadAsync();
+  if (!result) throw new Error('The book file upload was cancelled.');
+  onProgress(100);
+  return parseImportResponse<ApiBookImportPreview>(result.status, result.body);
+}
+
+export const importBookFromPreview = (token: string) =>
+  request<{ id: string; title: string; author: string | null; chapterCount: number }>(
+    '/api/books/import', json('POST', { token }),
+  );
 
 export const getChapter = (bookId: string, chapterId: string) =>
   request<ApiChapter>(`/api/books/${encodeURIComponent(bookId)}/chapters/${encodeURIComponent(chapterId)}`);
