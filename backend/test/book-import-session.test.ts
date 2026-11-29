@@ -21,3 +21,25 @@ test("book import previews are private to their development user and single-use"
   completeBookImportPreview(preview.token);
   assert.equal(reserveBookImportPreview(preview.token, "user-a"), null);
 });
+
+test("book import preview sessions expire and cap concurrent pending books", () => {
+  clearBookImportPreviewsForTests();
+  const book = { title: "A Story", author: null, chapters: [{ title: "One", text: "Chapter contents." }] };
+  const originalNow = Date.now;
+  let now = 1_000;
+  Date.now = () => now;
+  try {
+    const expired = createBookImportPreview("user-a", book);
+    now += 10 * 60 * 1000;
+    assert.equal(reserveBookImportPreview(expired.token, "user-a"), null);
+
+    now += 1;
+    createBookImportPreview("user-a", book);
+    createBookImportPreview("user-a", book);
+    createBookImportPreview("user-a", book);
+    assert.throws(() => createBookImportPreview("user-a", book), /Too many books/);
+  } finally {
+    Date.now = originalNow;
+    clearBookImportPreviewsForTests();
+  }
+});
