@@ -67,6 +67,11 @@ class AudioServiceTests(unittest.TestCase):
         lively = main.split_speech_units("One. Two.", "LIVELY")
         self.assertEqual([pause for _, pause in lively], [0.12, 0.0])
 
+    def test_sentence_splitting_keeps_closing_quotes_with_their_sentence(self):
+        units = main.split_speech_units('“Wait!” Next sentence.', "NATURAL")
+        self.assertEqual([sentence for sentence, _ in units], ['“Wait!”', 'Next sentence.'])
+        self.assertEqual([pause for _, pause in units], [0.18, 0.0])
+
     def test_generation_writes_audio_and_returns_word_timing(self):
         job_id = str(uuid4())
         request = main.GenerateRequest(jobId=job_id, text="Hello world.", voiceKey="af_sarah", language="en-US")

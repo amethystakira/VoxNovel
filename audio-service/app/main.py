@@ -61,7 +61,8 @@ def split_speech_units(text: str, narration_style: str) -> list[tuple[str, float
     paragraphs = [part.strip() for part in re.split(r"\n\s*\n+", text) if part.strip()]
     units: list[tuple[str, float]] = []
     for paragraph_index, paragraph in enumerate(paragraphs):
-        sentences = [part.strip() for part in re.split(r"(?<=[.!?…])\s+", paragraph) if part.strip()]
+        boundary = r"(?:(?<=[.!?…])|(?<=[.!?…][\"')\]}”’]))\s+"
+        sentences = [part.strip() for part in re.split(boundary, paragraph) if part.strip()]
         for sentence_index, sentence in enumerate(sentences):
             is_last_sentence = sentence_index == len(sentences) - 1
             is_last_paragraph = paragraph_index == len(paragraphs) - 1
