@@ -36,14 +36,23 @@ test("book file import previews first, then atomically creates ordered chapters"
   assert.equal(preview.chapters.length, 2);
   assert.equal(preview.chapters[1].previewText, "Second chapter");
 
+  const invalidTitle = await fetch(`${baseUrl}/api/books/import`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token: preview.token, title: "   ", author: null }),
+  });
+  assert.equal(invalidTitle.status, 400);
+
   const importResponse = await fetch(`${baseUrl}/api/books/import`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ token: preview.token }),
+    body: JSON.stringify({ token: preview.token, title: "Edited title", author: "A. Writer" }),
   });
   assert.equal(importResponse.status, 201);
   const imported = (await importResponse.json()).data;
   assert.equal(imported.chapterCount, 2);
+  assert.equal(imported.title, "Edited title");
+  assert.equal(imported.author, "A. Writer");
 
   const book = await prisma.book.findUnique({ where: { id: imported.id }, include: { chapters: { orderBy: { order: "asc" } } } });
   assert.ok(book);

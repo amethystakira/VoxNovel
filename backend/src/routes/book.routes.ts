@@ -130,10 +130,24 @@ router.post("/import/preview", receiveBookFile, async (req, res) => {
 
 // POST /api/books/import
 router.post("/import", async (req, res) => {
-  const token = req.body && typeof req.body === "object" ? req.body.token : null;
+  const body = req.body && typeof req.body === "object" && !Array.isArray(req.body)
+    ? req.body as Record<string, unknown>
+    : {};
+  const token = body.token;
   if (typeof token !== "string" || !/^[0-9a-f-]{36}$/i.test(token)) {
     return sendValidationError(res, "Import preview is missing or invalid. Choose the book file again.");
   }
+  if (typeof body.title !== "string" || body.title.trim().length === 0 || body.title.trim().length > 300) {
+    return sendValidationError(res, "Imported title must be between 1 and 300 characters.");
+  }
+  if (body.author !== null && typeof body.author !== "string") {
+    return sendValidationError(res, "Imported author must be a string or null.");
+  }
+  if (typeof body.author === "string" && body.author.length > 2_000) {
+    return sendValidationError(res, "Imported author must be 2000 characters or fewer.");
+  }
+  const title = body.title.trim();
+  const author = typeof body.author === "string" ? body.author.trim() || null : null;
 
   let reserved = false;
   try {
@@ -141,7 +155,7 @@ router.post("/import", async (req, res) => {
     const importedBook = reserveBookImportPreview(token, userId);
     if (!importedBook) return res.status(410).json({ success: false, message: "This book preview expired. Choose the file again." });
     reserved = true;
-    const book = await persistImportedBook(userId, importedBook);
+    const book = await persistImportedBook(userId, importedBook, { title, author });
     completeBookImportPreview(token);
     return res.status(201).json({ success: true, data: book });
   } catch (error) {
