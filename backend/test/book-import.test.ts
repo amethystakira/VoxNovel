@@ -1,0 +1,55 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { zipSync, strToU8 } from "fflate";
+import { BookImportError, parseImportedBook } from "../src/lib/book-import.js";
+
+function makeEpub() {
+  return Buffer.from(zipSync({
+    "META-INF/container.xml": strToU8(
+      '<?xml version="1.0"?><container><rootfiles><rootfile full-path="OPS/book.opf" /></rootfiles></container>',
+    ),
+    "OPS/book.opf": strToU8(
+      '<?xml version="1.0"?><package><metadata><dc:title>Harbor Lights</dc:title><dc:creator>A. Writer</dc:creator></metadata><manifest><item id="one" href="one.xhtml" media-type="application/xhtml+xml"/><item id="two" href="two.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="two"/><itemref idref="one"/></spine></package>',
+    ),
+    "OPS/one.xhtml": strToU8("<html><body><h1>First</h1><p>First chapter text.</p></body></html>"),
+    "OPS/two.xhtml": strToU8("<html><body><h1>Second</h1><p>Second chapter text.</p></body></html>"),
+  }));
+}
+
+test("imports UTF-8 text as a titled book with a full-text chapter", () => {
+  const result = parseImportedBook(Buffer.from("  A story begins.\n\nThe end.  "), "harbor_lights.txt");
+  assert.equal(result.title, "harbor lights");
+  assert.equal(result.author, null);
+  assert.deepEqual(result.chapters, [{ title: "Full Text", text: "A story begins.\n\nThe end." }]);
+});
+
+test("uses form feeds to preserve explicit text-file chapter breaks", () => {
+  const result = parseImportedBook(Buffer.from("One\fTwo"), "story.txt");
+  assert.deepEqual(result.chapters.map(({ title, text }) => [title, text]), [
+    ["Part 1", "One"],
+    ["Part 2", "Two"],
+  ]);
+});
+
+test("imports EPUB metadata and follows the declared spine order", () => {
+  const result = parseImportedBook(makeEpub(), "fallback.epub");
+  assert.equal(result.title, "Harbor Lights");
+  assert.equal(result.author, "A. Writer");
+  assert.deepEqual(result.chapters.map(({ title }) => title), ["Second", "First"]);
+  assert.match(result.chapters[0]!.text, /Second chapter text/);
+});
+
+test("rejects empty, invalid-encoding, and unsupported book files clearly", () => {
+  assert.throws(() => parseImportedBook(Buffer.alloc(0), "empty.txt"), BookImportError);
+  assert.throws(() => parseImportedBook(Buffer.from([0xff, 0xfe]), "bad.txt"), BookImportError);
+  assert.throws(() => parseImportedBook(Buffer.from("data"), "book.pdf"), /Choose a plain text/);
+});
+
+test("rejects malformed EPUB archives and books with no readable chapters", () => {
+  assert.throws(() => parseImportedBook(Buffer.from("not a zip"), "broken.epub"), /valid EPUB/);
+  const emptyEpub = Buffer.from(zipSync({
+    "META-INF/container.xml": strToU8('<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>'),
+    "OPS/book.opf": strToU8('<package><metadata/><manifest/><spine/></package>'),
+  }));
+  assert.throws(() => parseImportedBook(emptyEpub, "empty.epub"), /No readable chapter/);
+});
