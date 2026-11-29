@@ -1,6 +1,5 @@
 import { Platform } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
-import { File, UploadType } from 'expo-file-system';
 
 const LOCAL_API_URL = Platform.select({ android: 'http://10.0.2.2:5050', default: 'http://localhost:5050' })!;
 export const API_BASE_URL = (process.env.EXPO_PUBLIC_API_URL ?? LOCAL_API_URL).replace(/\/$/, '');
@@ -124,45 +123,40 @@ export async function previewBookImport(
   signal?: AbortSignal,
 ) {
   const url = `${API_BASE_URL}/api/books/import/preview`;
+  const form = new FormData();
   if (Platform.OS === 'web') {
     if (!asset.file) throw new Error('This browser could not read the selected file. Try choosing it again.');
-    const form = new FormData();
     form.append('file', asset.file, asset.name);
-    const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
-      const request = new XMLHttpRequest();
-      const cleanup = () => signal?.removeEventListener('abort', abort);
-      const abort = () => request.abort();
-      if (signal?.aborted) {
-        const error = new Error('The book file upload was cancelled.');
-        error.name = 'AbortError';
-        reject(error);
-        return;
-      }
-      signal?.addEventListener('abort', abort, { once: true });
-      request.open('POST', url);
-      request.upload.onprogress = (event) => {
-        if (event.lengthComputable) onProgress(Math.min(95, Math.round((event.loaded / event.total) * 95)));
-      };
-      request.onload = () => { cleanup(); resolve({ status: request.status, body: request.responseText }); };
-      request.onerror = () => { cleanup(); reject(new Error(`Can't reach VoxNovel at ${API_BASE_URL}. Check the backend and network settings.`)); };
-      request.onabort = () => { cleanup(); const error = new Error('The book file upload was cancelled.'); error.name = 'AbortError'; reject(error); };
-      request.send(form);
-    });
-    onProgress(100);
-    return parseImportResponse<ApiBookImportPreview>(result.status, result.body);
+  } else {
+    // Use React Native's multipart file body so Android can read the picker's
+    // cache URI through its normal content resolver instead of FileSystem's
+    // background upload task, which can reject valid picker URIs for READ access.
+    form.append('file', {
+      uri: asset.uri,
+      name: asset.name,
+      type: asset.mimeType ?? 'application/octet-stream',
+    } as unknown as Blob);
   }
-
-  const file = new File(asset.uri);
-  const result = await file.createUploadTask(url, {
-    uploadType: UploadType.MULTIPART,
-    fieldName: 'file',
-    mimeType: asset.mimeType ?? 'application/octet-stream',
-    onProgress: ({ bytesSent, totalBytes }) => {
-      if (totalBytes > 0) onProgress(Math.min(95, Math.round((bytesSent / totalBytes) * 95)));
-    },
-    ...(signal ? { signal } : {}),
-  }).uploadAsync();
-  if (!result) throw new Error('The book file upload was cancelled.');
+  const result = await new Promise<{ status: number; body: string }>((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    const cleanup = () => signal?.removeEventListener('abort', abort);
+    const abort = () => request.abort();
+    if (signal?.aborted) {
+      const error = new Error('The book file upload was cancelled.');
+      error.name = 'AbortError';
+      reject(error);
+      return;
+    }
+    signal?.addEventListener('abort', abort, { once: true });
+    request.open('POST', url);
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.min(95, Math.round((event.loaded / event.total) * 95)));
+    };
+    request.onload = () => { cleanup(); resolve({ status: request.status, body: request.responseText }); };
+    request.onerror = () => { cleanup(); reject(new Error(`Can't reach VoxNovel at ${API_BASE_URL}. Check the backend and network settings.`)); };
+    request.onabort = () => { cleanup(); const error = new Error('The book file upload was cancelled.'); error.name = 'AbortError'; reject(error); };
+    request.send(form);
+  });
   onProgress(100);
   return parseImportResponse<ApiBookImportPreview>(result.status, result.body);
 }
