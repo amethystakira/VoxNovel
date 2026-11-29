@@ -129,16 +129,21 @@ function parseXmlDocument(data: Uint8Array, label: string): Record<string, any> 
 
 function extractEpubEntry(buffer: Buffer, entryName: string): Uint8Array {
   let tooLarge = false;
-  const entries = unzipSync(new Uint8Array(buffer), {
-    filter: (entry) => {
-      if (entry.name !== entryName) return false;
-      if (entry.originalSize > MAX_EPUB_ENTRY_BYTES) {
-        tooLarge = true;
-        return false;
-      }
-      return true;
-    },
-  });
+  let entries: Record<string, Uint8Array>;
+  try {
+    entries = unzipSync(new Uint8Array(buffer), {
+      filter: (entry) => {
+        if (entry.name !== entryName) return false;
+        if (entry.originalSize > MAX_EPUB_ENTRY_BYTES) {
+          tooLarge = true;
+          return false;
+        }
+        return true;
+      },
+    });
+  } catch {
+    throw new BookImportError("The EPUB archive is damaged or uses an unsupported compression format.");
+  }
   if (tooLarge) throw new BookImportError("An EPUB document inside this book is too large to import.");
   const data = entries[entryName];
   if (!data) throw new BookImportError("The EPUB is missing a required document.");

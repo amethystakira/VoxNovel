@@ -55,6 +55,7 @@ test("rejects empty, invalid-encoding, and unsupported book files clearly", () =
 
 test("rejects malformed EPUB archives and books with no readable chapters", () => {
   assert.throws(() => parseImportedBook(Buffer.from("not a zip"), "broken.epub"), /valid EPUB/);
+  assert.throws(() => parseImportedBook(makeEpub().subarray(0, 20), "truncated.epub"), /damaged|missing/i);
   const emptyEpub = Buffer.from(zipSync({
     "META-INF/container.xml": strToU8('<container><rootfiles><rootfile full-path="OPS/book.opf"/></rootfiles></container>'),
     "OPS/book.opf": strToU8('<package><metadata/><manifest/><spine/></package>'),
