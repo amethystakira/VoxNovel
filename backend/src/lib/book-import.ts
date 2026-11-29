@@ -107,6 +107,19 @@ function validateChapters(chapters: ImportedChapter[]) {
   }
 }
 
+function validateBookMetadata(book: ImportedBook) {
+  if (!book.title.trim()) throw new BookImportError("The imported book needs a title.");
+  if (book.title.length > 300) throw new BookImportError("The imported book title must be 300 characters or fewer.");
+  if (book.author && book.author.length > 2_000) {
+    throw new BookImportError("The imported author name must be 2000 characters or fewer.");
+  }
+  for (const chapter of book.chapters) {
+    if (!chapter.title.trim() || chapter.title.length > 300) {
+      throw new BookImportError("An imported chapter title is empty or too long.");
+    }
+  }
+}
+
 function parseXmlDocument(data: Uint8Array, label: string): Record<string, any> {
   const source = decodeUtf8(data);
   const validation = XMLValidator.validate(source);
@@ -200,7 +213,14 @@ export function parseImportedBook(buffer: Buffer, filename: string): ImportedBoo
   if (buffer.length > MAX_BOOK_UPLOAD_BYTES) {
     throw new BookImportError("Choose a book file smaller than 25 MB.");
   }
-  if (/\.txt$/i.test(filename)) return parsePlainText(buffer, filename);
-  if (/\.epub$/i.test(filename)) return parseEpub(buffer);
+  const book = /\.txt$/i.test(filename)
+    ? parsePlainText(buffer, filename)
+    : /\.epub$/i.test(filename)
+      ? parseEpub(buffer)
+      : null;
+  if (book) {
+    validateBookMetadata(book);
+    return book;
+  }
   throw new BookImportError("Choose a plain text (.txt) or EPUB (.epub) book file.");
 }
