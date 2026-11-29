@@ -50,6 +50,7 @@ export default function BookDetailsScreen() {
   const [error, setError] = useState<string | null>(null);
   const [jobs, setJobs] = useState<Record<string, ApiAudioJob>>({});
   const [narrationStyle, setNarrationStyle] = useState<NarrationStyle>('NATURAL');
+  const [narrationStyleLoaded, setNarrationStyleLoaded] = useState(false);
   const [chapterTitle, setChapterTitle] = useState('');
   const [chapterText, setChapterText] = useState('');
   const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
@@ -82,13 +83,20 @@ export default function BookDetailsScreen() {
 
   useFocusEffect(useCallback(() => {
     let active = true;
+    setNarrationStyleLoaded(false);
     void saveRecentBookId(id);
-    void readNarrationStyle(id).then((style) => { if (active) setNarrationStyle(style); });
+    void readNarrationStyle(id).then((style) => {
+      if (active) {
+        setNarrationStyle(style);
+        setNarrationStyleLoaded(true);
+      }
+    });
     void loadBook();
     return () => { active = false; };
   }, [id, loadBook]));
 
   const chooseNarrationStyle = (style: NarrationStyle) => {
+    if (!narrationStyleLoaded) return;
     setNarrationStyle(style);
     void saveNarrationStyle(id, style);
   };
@@ -283,7 +291,8 @@ export default function BookDetailsScreen() {
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
                     onPress={() => chooseNarrationStyle(option.value)}
-                    style={[styles.deliveryOption, selected && styles.selectedDeliveryOption]}
+                    disabled={!narrationStyleLoaded}
+                    style={[styles.deliveryOption, selected && styles.selectedDeliveryOption, !narrationStyleLoaded && styles.busyButton]}
                   >
                     <Text style={[styles.deliveryName, selected && styles.selectedDeliveryName]}>{option.label}</Text>
                     <Text style={styles.deliveryDetail}>{option.detail}</Text>
