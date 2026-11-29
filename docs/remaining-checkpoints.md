@@ -38,6 +38,8 @@ commits to hit a number.
 
 ## Verification notes
 
-- Book-file parser and import-preview session unit tests pass. The PostgreSQL-backed import endpoint test is present but was not run because PostgreSQL was left stopped for manual use.
-- Audio service tests pass for preset speed, sentence and paragraph silence, and timestamp offsets. The Android bundle export, TypeScript check, and Expo lint pass.
-- PostgreSQL migration application and physical-device import/playback remain to be run with the developer services and phone.
+- PostgreSQL migration `20261129140000_narration_delivery_style` applied successfully.
+- Backend suite: 31 tests passed, including the PostgreSQL-backed import and audio-job endpoints.
+- Audio-service suite: 12 tests passed, covering preset speed, sentence and paragraph pauses, and aligned word timestamps.
+- Android bundle export, TypeScript check, Expo lint, Prisma validation, and backend build passed.
+- Physical-device import and playback remain for manual confirmation on the Android phone.
