@@ -70,6 +70,13 @@ test("audio jobs require a narrator, remain owner-scoped, and expose progress me
   const metadataJob = (await metadata.json()).data;
   assert.ok(["PENDING", "PROCESSING", "COMPLETED", "FAILED"].includes(metadataJob.status));
   assert.equal(metadataJob.narrationStyle, "STORYTELLING");
+
+  const defaultChapter = await prisma.chapter.create({
+    data: { bookId, title: "Default style", text: "Uses natural narration.", order: 1 },
+  });
+  const defaultQueued = await request(`/api/books/${bookId}/chapters/${defaultChapter.id}/audio-jobs`, { method: "POST" });
+  assert.equal(defaultQueued.status, 202);
+  assert.equal((await defaultQueued.json()).data.narrationStyle, "NATURAL");
   assert.equal((await request(`/api/books/${bookId}/chapters/${outsiderChapterId}/audio-jobs`)).status, 404);
   assert.equal((await request(`/api/books/${bookId}/chapters/${chapterId}/audio-jobs/${randomUUID()}`)).status, 404);
 });
