@@ -34,6 +34,17 @@ All successful responses use `{ "success": true, "data": ... }`. Errors use `{ "
 | `PATCH` | `/api/books/:bookId` | Update one or more supplied fields |
 | `DELETE` | `/api/books/:bookId` | Delete an owned book and its dependent chapters |
 
+### Import a book file
+
+The mobile app imports UTF-8 `.txt` and `.epub` files through a two-step flow:
+
+| Method | Path | Behavior |
+| --- | --- | --- |
+| `POST` | `/api/books/import/preview` | Multipart form with one `file` field; returns the parsed title, author, chapter titles, short text previews, and a one-use token |
+| `POST` | `/api/books/import` | JSON `{ "token": "..." }`; atomically creates the book and ordered chapters for the current development user |
+
+Uploads are capped at 25 MB. EPUB chapter order follows the package spine. A text file becomes one `Full Text` chapter unless form-feed separators identify explicit parts. Preview tokens are user-scoped, single-use, held in process memory for up to 10 minutes, and limited to three active previews. Re-select the file after expiration or an API process restart.
+
 Allowed fields are `title`, `author`, `description`, `coverUrl`, and `language`. `title` must be a non-empty string of at most 300 characters. Other fields accept a string or `null`; description is limited to 20,000 characters and the other fields to 2,000. Unknown fields are rejected. `PATCH` requires at least one allowed field. Missing or unowned books return `404`; invalid input returns `400`.
 
 Example:

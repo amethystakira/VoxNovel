@@ -52,11 +52,16 @@ npx expo start
 - The home and library tabs fetch the backend book list and support pull to refresh.
 - The app stores the last opened book locally and restores a continue card after restart.
 - Create, edit, and delete books and chapters from the app.
+- Import `.txt` and `.epub` files from the device; review the parsed title, author, and chapters before saving.
 - Choose one Kokoro narrator for a book.
 - Generate chapter narration, follow progress, and retry failed or outdated jobs.
 - Open a completed chapter to play its generated audio, seek by tapping words, and follow word-level highlighting.
 
 When chapter text changes, its old audio and word timings are marked outdated and removed from the active chapter timeline.
+
+### Importing a book
+
+From **Add book**, choose **Import a TXT or EPUB file**. The OS document picker grants access only to the selected file. VoxNovel uploads it to the development API, displays an import preview, and saves the book only after confirmation. EPUB chapter order follows its reading spine; a text file becomes one chapter unless it contains form-feed (`\f`) chapter breaks. Import files are limited to 25 MB, and previews expire after 10 minutes.
 
 ## Verification
 
